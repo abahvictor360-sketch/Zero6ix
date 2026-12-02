@@ -70,7 +70,7 @@ export async function renderPayfxDocument(order: PayfxOrder, opts: { kind: DocKi
   const brandItem = itemIndex === undefined ? null : order.items[itemIndex];
   const paid = order.status === "paid";
   const receipt = opts.kind === "receipt";
-  const number = documentNumber(order, opts.kind, itemIndex);
+  const number = documentNumber(order, opts.kind, order.items.length > 1 ? itemIndex : undefined);
   const total = itemIndex === undefined ? order.total : brandItem!.amount;
   const ngnTotal = itemIndex === undefined ? order.ngnTotal : brandItem!.ngnAmount;
   const title = receipt ? "RECEIPT" : "INVOICE";
@@ -97,46 +97,93 @@ export async function renderPayfxDocument(order: PayfxOrder, opts: { kind: DocKi
     t(title, W - M, 803, 18, { f: bold, c: WHITE, right: true });
     t(number, W - M, 783, 10, { c: rgb(0.85, 0.95, 0.88), right: true });
   } else {
-    const color = hexToRgb(LOGOS[brandItem.logo].color === "#000000" ? "#111111" : LOGOS[brandItem.logo].color);
-    page.drawRectangle({ x: 0, y: 836, width: W, height: 6, color });
-    page.drawRectangle({ x: M, y: 762, width: 58, height: 58, color: rgb(0.97, 0.98, 0.98), borderColor: LINE, borderWidth: 1 });
-    drawLogo(page, brandItem.logo, M + 11, 811, 36);
-    t(`${brandItem.name}${brandItem.subtitle ? ` (${brandItem.subtitle})` : ""}`, M + 72, 800, 17, { f: bold });
-    t(`${receipt ? "Receipt" : "Invoice"} for ${brandItem.period.toLowerCase() === "one time" ? "a one-time service" : `${brandItem.period} of service`}`, M + 72, 783, 9.5, { c: GREY });
-    t(`Issued by ${site.name} (${site.company}${site.rcNumber ? `, ${site.rcNumber}` : ""})`, M + 72, 769, 8.5, { c: GREY });
-    t(title, W - M, 803, 18, { f: bold, c: DARK, right: true });
-    t(number, W - M, 785, 10, { c: GREY, right: true });
-    page.drawLine({ start: { x: M, y: 750 }, end: { x: W - M, y: 750 }, thickness: 0.8, color: LINE });
+    // Service-branded: a band in the service's colour with its logo and name.
+    const hex = LOGOS[brandItem.logo].color === "#000000" ? "#111111" : LOGOS[brandItem.logo].color;
+    const n = parseInt(hex.replace("#", ""), 16);
+    const lum = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+    const ink = lum > 0.6 ? DARK : WHITE;
+    const soft = lum > 0.6 ? rgb(0.25, 0.28, 0.33) : rgb(0.92, 0.94, 0.96);
+    page.drawRectangle({ x: 0, y: 736, width: W, height: 106, color: hexToRgb(hex) });
+    page.drawRectangle({ x: M, y: 756, width: 66, height: 66, color: WHITE, borderColor: LINE, borderWidth: 0.8 });
+    drawLogo(page, brandItem.logo, M + 12, 810, 42);
+    t(brandItem.name, M + 82, 800, 22, { f: bold, c: ink });
+    if (brandItem.subtitle) t(brandItem.subtitle, M + 82, 782, 11, { c: soft });
+    t(`${receipt ? "Receipt" : "Invoice"} for ${brandItem.period.toLowerCase() === "one time" ? "a one-time payment" : `${brandItem.period} of service`}`, M + 82, brandItem.subtitle ? 766 : 782, 9.5, { c: soft });
+    t(title, W - M, 800, 20, { f: bold, c: ink, right: true });
+    t(number, W - M, 780, 11, { f: bold, c: ink, right: true });
   }
 
-  // ---------------- Status stamp ----------------
-  const stamp = receipt ? "PAID" : paid ? "PAID" : "UNPAID";
-  const ok = stamp === "PAID";
-  const sw = bold.widthOfTextAtSize(stamp, 12) + 20;
-  page.drawRectangle({ x: W - M - sw, y: 718, width: sw, height: 22, color: ok ? rgb(0.86, 0.98, 0.9) : rgb(1, 0.95, 0.85), borderColor: ok ? rgb(0.09, 0.6, 0.35) : rgb(0.85, 0.55, 0.1), borderWidth: 1 });
-  t(stamp, W - M - sw / 2 - bold.widthOfTextAtSize(stamp, 12) / 2, 725, 12, { f: bold, c: ok ? rgb(0.05, 0.45, 0.25) : rgb(0.6, 0.35, 0.02) });
+  let y: number;
+  if (!brandItem) {
+    // ---------------- Status stamp ----------------
+    const stamp = receipt ? "PAID" : paid ? "PAID" : "UNPAID";
+    const ok = stamp === "PAID";
+    const sw = bold.widthOfTextAtSize(stamp, 12) + 20;
+    page.drawRectangle({ x: W - M - sw, y: 718, width: sw, height: 22, color: ok ? rgb(0.86, 0.98, 0.9) : rgb(1, 0.95, 0.85), borderColor: ok ? rgb(0.09, 0.6, 0.35) : rgb(0.85, 0.55, 0.1), borderWidth: 1 });
+    t(stamp, W - M - sw / 2 - bold.widthOfTextAtSize(stamp, 12) / 2, 725, 12, { f: bold, c: ok ? rgb(0.05, 0.45, 0.25) : rgb(0.6, 0.35, 0.02) });
 
-  // ---------------- Parties & details ----------------
-  let y = 722;
-  t(receipt ? "RECEIVED FROM" : "BILLED TO", M, y, 8, { f: bold, c: GREY });
-  t("DETAILS", 300, y, 8, { f: bold, c: GREY });
-  const billed = [order.customer.company, order.customer.name, order.customer.email, order.customer.phone].filter(Boolean);
-  const details = receipt
-    ? [
-        `Receipt date: ${dateStr(order.paidAt)}`,
-        `Invoice: ${documentNumber(order, "invoice", itemIndex)}`,
-        `Paid via: ${gatewayName(order.gateway)}${order.channel ? ` (${order.channel})` : ""}`,
-        ...(order.transactionId ? [`Transaction ID: ${order.transactionId}`] : []),
-      ]
-    : [
-        `Issued: ${dateStr(order.createdAt)}`,
-        `Payment: ${gatewayName(order.gateway)}${order.channel ? ` (${order.channel})` : ""}`,
-        paid ? `Paid: ${dateStr(order.paidAt)}` : "Status: awaiting payment",
-        ...(order.transactionId ? [`Transaction ID: ${order.transactionId}`] : []),
-      ];
-  billed.forEach((l, i) => t(l, M, y - 15 - i * 13, i === 0 ? 11 : 9.5, { f: i === 0 ? bold : font }));
-  details.forEach((l, i) => t(l, 300, y - 15 - i * 13, 9.5));
-  y -= 20 + Math.max(billed.length, details.length) * 13 + 18;
+    // ---------------- Parties & details ----------------
+    y = 722;
+    t(receipt ? "RECEIVED FROM" : "BILLED TO", M, y, 8, { f: bold, c: GREY });
+    t("DETAILS", 300, y, 8, { f: bold, c: GREY });
+    const billed = [order.customer.company, order.customer.name, order.customer.email, order.customer.phone].filter(Boolean);
+    const details = receipt
+      ? [
+          `Receipt date: ${dateStr(order.paidAt)}`,
+          `Invoice: ${documentNumber(order, "invoice", order.items.length > 1 ? itemIndex : undefined)}`,
+          `Paid via: ${gatewayName(order.gateway)}${order.channel ? ` (${order.channel})` : ""}`,
+          ...(order.transactionId ? [`Transaction ID: ${order.transactionId}`] : []),
+        ]
+      : [
+          `Issued: ${dateStr(order.createdAt)}`,
+          `Payment: ${gatewayName(order.gateway)}${order.channel ? ` (${order.channel})` : ""}`,
+          paid ? `Paid: ${dateStr(order.paidAt)}` : "Status: awaiting payment",
+          ...(order.transactionId ? [`Transaction ID: ${order.transactionId}`] : []),
+        ];
+    billed.forEach((l, i) => t(l, M, y - 15 - i * 13, i === 0 ? 11 : 9.5, { f: i === 0 ? bold : font }));
+    details.forEach((l, i) => t(l, 300, y - 15 - i * 13, 9.5));
+    y -= 20 + Math.max(billed.length, details.length) * 13 + 18;
+  } else {
+    // ---------------- Summary boxes: amount, date, number, method ----------------
+    const boxes: [string, string][] = receipt || paid
+      ? [
+          ["AMOUNT PAID", moneyPdf(total, order.currency)],
+          ["DATE PAID", dateStr(order.paidAt)],
+          [receipt ? "RECEIPT NO." : "INVOICE NO.", number],
+          ["PAID VIA", gatewayName(order.gateway)],
+        ]
+      : [
+          ["AMOUNT DUE", moneyPdf(total, order.currency)],
+          ["ISSUED", dateStr(order.createdAt)],
+          ["INVOICE NO.", number],
+          ["STATUS", "Awaiting payment"],
+        ];
+    const gap = 8, bw = (W - 2 * M - gap * 3) / 4, top = 718;
+    boxes.forEach(([label, value], i) => {
+      const x = M + i * (bw + gap);
+      page.drawRectangle({ x, y: top - 50, width: bw, height: 50, color: i === 0 ? rgb(0.95, 0.99, 0.96) : rgb(0.98, 0.98, 0.99), borderColor: LINE, borderWidth: 0.8 });
+      t(label, x + 10, top - 16, 7.5, { f: bold, c: GREY });
+      const v = clean(value);
+      let size = i === 0 ? 12.5 : 10.5;
+      while (bold.widthOfTextAtSize(v, size) > bw - 18 && size > 7) size -= 0.5;
+      t(v, x + 10, top - 36, size, { f: bold });
+    });
+
+    // ---------------- Billing information ----------------
+    y = top - 78;
+    t("BILLING INFORMATION", M, y, 8, { f: bold, c: GREY });
+    t("PAYMENT DETAILS", 320, y, 8, { f: bold, c: GREY });
+    const billed = [order.customer.name, order.customer.company, order.customer.email, order.customer.phone].filter(Boolean);
+    const details = [
+      `Invoice: ${documentNumber(order, "invoice", order.items.length > 1 ? itemIndex : undefined)}`,
+      ...(receipt || paid ? [`Method: ${gatewayName(order.gateway)}${order.channel ? ` (${order.channel})` : ""}`] : []),
+      ...(order.transactionId ? [`Transaction ID: ${order.transactionId}`] : []),
+      ...(order.items.length > 1 ? [`Part of order ${documentNumber(order, opts.kind)}`] : []),
+    ];
+    billed.forEach((l, i) => t(l, M, y - 16 - i * 13, i === 0 ? 11 : 9.5, { f: i === 0 ? bold : font }));
+    details.forEach((l, i) => t(l, 320, y - 16 - i * 13, 9.5));
+    y -= 22 + Math.max(billed.length, details.length) * 13 + 20;
+  }
 
   // ---------------- Lines ----------------
   const header = () => {

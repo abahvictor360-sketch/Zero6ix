@@ -92,8 +92,9 @@ export default async function AccountPage() {
                 : <p className="flex items-center gap-1.5 text-xs text-slate-500"><CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Paid. Any access details for this service will appear here once it&apos;s set up.</p>}
 
               <div className="mt-auto flex flex-wrap gap-2">
+                <Link href={`/account/services/${encodeURIComponent(o.ref)}/${encodeURIComponent(l.id)}`} className="btn btn-primary btn-sm">Open {l.name} dashboard</Link>
                 <a href={`/checkout/invoice/${o.ref}/pdf?doc=receipt&brand=item&item=${encodeURIComponent(l.id)}`} className="btn btn-dark btn-sm">
-                  <Download className="h-4 w-4" /> Receipt {o.items.length > 1 ? documentNumber(o, "receipt", i) : documentNumber(o, "receipt")}
+                  <Download className="h-4 w-4" /> Receipt {documentNumber(o, "receipt", o.items.length > 1 ? i : undefined)}
                 </a>
                 <Link href={`/checkout/invoice/${o.ref}`} className="btn btn-outline btn-sm"><FileText className="h-4 w-4" /> Invoice {o.invoiceNumber}</Link>
                 {!dates.active && <Link href="/contact" className="btn btn-outline btn-sm"><RefreshCw className="h-4 w-4" /> Renew</Link>}

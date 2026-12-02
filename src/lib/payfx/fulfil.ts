@@ -47,18 +47,19 @@ export async function onOrderPaid(order: PayfxOrder, opts: { skipTeamEmail?: boo
     const many = order.items.length > 1;
 
     // Receipt PDFs: one per service (when several), plus the whole-order receipt.
+    // Every service gets its own receipt with its own logo; several services also get a whole-order receipt.
     const docs = await Promise.all([
-      renderPayfxDocument(order, { kind: "receipt", brand: "webpurchase" }),
-      ...(many ? order.items.map((l) => renderPayfxDocument(order, { kind: "receipt", brand: "item", itemId: l.id })) : []),
+      ...order.items.map((l) => renderPayfxDocument(order, { kind: "receipt", brand: "item", itemId: l.id })),
+      ...(many ? [renderPayfxDocument(order, { kind: "receipt", brand: "webpurchase" })] : []),
     ].map((p) => p.catch(() => null)));
     const attachments = docs.filter(Boolean).map((d) => ({ filename: d!.filename, content: Buffer.from(d!.bytes) }));
 
     const links = [
-      ...(many ? order.items.map((l, i) => ({
-        label: `Receipt ${documentNumber(order, "receipt", i)}: ${l.name}${l.subtitle ? ` (${l.subtitle})` : ""}, ${money(l.amount, order.currency)}`,
+      ...order.items.map((l, i) => ({
+        label: `Receipt ${documentNumber(order, "receipt", many ? i : undefined)}: ${l.name}${l.subtitle ? ` (${l.subtitle})` : ""}, ${money(l.amount, order.currency)}`,
         url: pdf(`doc=receipt&brand=item&item=${encodeURIComponent(l.id)}`),
-      })) : []),
-      { label: `Receipt ${documentNumber(order, "receipt")}${many ? ": whole order" : ""}, ${money(order.total, order.currency)}`, url: pdf("doc=receipt&brand=webpurchase") },
+      })),
+      ...(many ? [{ label: `Receipt ${documentNumber(order, "receipt")}: whole order, ${money(order.total, order.currency)}`, url: pdf("doc=receipt&brand=webpurchase") }] : []),
     ];
 
     const first = order.customer.name.split(" ")[0] || "there";

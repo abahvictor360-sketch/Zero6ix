@@ -143,18 +143,19 @@ export default async function PaymentLinkPage({ params, searchParams }: { params
           {paid && (
             <div>
               <p className="text-sm font-semibold">Your receipts</p>
-              <p className="mt-0.5 text-xs text-slate-500">{order.items.length > 1 ? "One receipt for each service, plus one for the whole order." : "Download your receipt."}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{order.items.length > 1 ? "One receipt for each service, with its own logo, plus one for the whole order." : "Your receipt, with the service's logo."}</p>
               <ul className="mt-3 space-y-2">
-                {order.items.length > 1 && order.items.map((l, i) => (
+                {order.items.map((l, i) => (
                   <li key={l.id} className="flex items-center gap-3 rounded-2xl border border-slate-200 p-3 dark:border-white/10">
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-50 ring-1 ring-slate-200 dark:bg-white" dangerouslySetInnerHTML={{ __html: logoSvg(l.logo in LOGOS ? l.logo : "other", { size: 18 }) }} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{l.name}{l.subtitle ? ` (${l.subtitle})` : ""}</p>
-                      <p className="text-xs text-slate-500">{documentNumber(order, "receipt", i)} · {money(l.amount, order.currency)}</p>
+                      <p className="text-xs text-slate-500">{documentNumber(order, "receipt", order.items.length > 1 ? i : undefined)} · {money(l.amount, order.currency)}</p>
                     </div>
                     <a href={`/checkout/invoice/${order.ref}/pdf?doc=receipt&brand=item&item=${encodeURIComponent(l.id)}`} className="btn btn-dark btn-sm shrink-0"><Download className="h-4 w-4" /> Receipt</a>
                   </li>
                 ))}
+{order.items.length > 1 && (
                 <li className="flex items-center gap-3 rounded-2xl border border-slate-200 p-3 dark:border-white/10">
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-lime-400 font-bold text-brand-950">W</span>
                   <div className="min-w-0 flex-1">
@@ -163,6 +164,7 @@ export default async function PaymentLinkPage({ params, searchParams }: { params
                   </div>
                   <a href={`/checkout/invoice/${order.ref}/pdf?doc=receipt&brand=webpurchase`} className="btn btn-dark btn-sm shrink-0"><Download className="h-4 w-4" /> Receipt</a>
                 </li>
+                )}
               </ul>
             </div>
           )}

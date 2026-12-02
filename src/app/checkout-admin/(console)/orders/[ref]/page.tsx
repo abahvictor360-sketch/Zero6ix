@@ -117,9 +117,9 @@ export default async function AdminOrderPage({ params, searchParams }: {
 
           {paid && (
             <section className="card">
-              <h2 className="font-semibold">Customer access</h2>
+              <h2 className="font-semibold">Login details for the customer</h2>
               <p className="mt-1 text-xs text-slate-500">
-                Details the customer sees when they sign in at /account with {order.customer.email} (e.g. API key, login, setup notes). Stored {sealAccess("x").encrypted ? "encrypted" : "as text (set CREDENTIALS_ENCRYPTION_KEY in Vercel to encrypt)"}; never emailed.
+                Shown on each service's dashboard when the customer signs in at /account with {order.customer.email} (e.g. API key, login, setup notes). Stored {sealAccess("x").encrypted ? "encrypted" : "as text (set CREDENTIALS_ENCRYPTION_KEY in Vercel to encrypt)"}; never emailed.
               </p>
               <div className="mt-3 space-y-4">
                 {order.items.map((l) => {
@@ -129,7 +129,7 @@ export default async function AdminOrderPage({ params, searchParams }: {
                       <input type="hidden" name="ref" value={order.ref} />
                       <input type="hidden" name="line" value={l.id} />
                       <p className="text-sm font-medium">{l.name}{l.subtitle ? ` (${l.subtitle})` : ""}</p>
-                      <textarea name="value" defaultValue={current} className="input min-h-16 font-mono text-xs" placeholder="Paste access details for the customer (leave empty to remove)" maxLength={4000} aria-label={`Access details for ${l.name}`} />
+                      <textarea name="value" defaultValue={current} className="input min-h-16 font-mono text-xs" placeholder="Login details, e.g. URL, email, password or API key (leave empty to remove)" maxLength={4000} aria-label={`Access details for ${l.name}`} />
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="notify" defaultChecked={!current} className="h-4 w-4 accent-brand-700" /> Email the customer that it&apos;s ready</label>
                         <SubmitButton className="btn btn-outline btn-sm" pendingText="Saving…">Save</SubmitButton>

@@ -278,7 +278,10 @@ export async function emailCustomerAction(form: FormData) {
       to: order.customer.email,
       subject: `Invoice ${order.invoiceNumber} from ${site.name}`,
       heading: `Hello ${first}`,
-      paragraphs: [`Here is your invoice ${order.invoiceNumber} for ${total}.`, "You can view it, download a PDF, or pay online using the button below."],
+      paragraphs: [
+        `Here is your invoice ${order.invoiceNumber} for ${total}.`,
+        "How it works: 1. Pay using the button below. 2. We pay for and set up your services with this email address. 3. You get a receipt for each service. 4. Sign in at our website's /account page with this email to get your login details.",
+      ],
       cta: { label: `View and pay ${total}`, url: `${base}/checkout/link/${order.ref}` },
     });
     if (!ok) msg = { error: "The email could not be sent. Check that RESEND_API_KEY is set." };
@@ -509,6 +512,11 @@ export async function createPaymentLinkAction(_: ActionState | null, form: FormD
           `${site.name} has sent you a payment request of ${money(order.total, order.currency)} (invoice ${invoiceNumber}).`,
           ...(d.message ? [d.message] : []),
           `Tap the button to see the details and pay securely${usable.length ? ` with ${usable.map((g) => (g === "paystack" ? "Paystack" : "Flutterwave")).join(" or ")} by card, bank transfer or USSD` : ""}${bankOn ? `${usable.length ? ", or" : ""} by direct transfer to our bank account` : ""}.`,
+          "How it works:",
+          "1. Make your payment using the button below (card, bank transfer or USSD, or a direct transfer to our bank account).",
+          `2. Once it's confirmed, we pay for and set up your services with this email address: ${d.email}.`,
+          "3. We email you a receipt for each service you paid for.",
+          `4. Sign in at ${(process.env.NEXT_PUBLIC_SITE_URL ?? site.url).replace(/^https?:\/\//, "").replace(/\/$/, "")}/account with ${d.email} to get your login details on each service's dashboard.`,
           ...(expiresAt ? [`This link expires on ${new Date(expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`] : []),
           `Genuine ${site.name} links always start with ${(process.env.NEXT_PUBLIC_SITE_URL ?? site.url).replace(/\/$/, "")}/checkout/. We will never ask for your card PIN or OTP.`,
         ],

@@ -8,6 +8,8 @@ import { money } from "@/lib/payfx/catalog";
 import { documentNumber } from "@/lib/payfx/pdf";
 import { LOGOS, logoSvg } from "@/lib/payfx/icons";
 import { site } from "@/lib/site";
+import { HowItWorks } from "@/components/payfx/how-it-works";
+import { serviceView } from "@/lib/payfx/service";
 import { getBankSettings, transferAvailable } from "@/lib/payfx/transfer";
 import { toTransferView } from "@/lib/payfx/transfer-view";
 import { TransferButton } from "@/components/payfx/transfer-modal";
@@ -103,6 +105,14 @@ export default async function PaymentLinkPage({ params, searchParams }: { params
                 <p className="mt-0.5 text-sm">We&apos;re confirming your bank transfer and will email you once it&apos;s done. No need to pay again.</p>
               </div>
             </div>
+          )}
+
+          {!expired && (
+            <HowItWorks
+              email={order.customer.email}
+              siteHost={site.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+              stage={!paid ? 1 : order.items.some((l) => serviceView(order, l).hasDetails) ? 4 : 2}
+            />
           )}
 
           {!paid && !expired && (

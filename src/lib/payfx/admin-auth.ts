@@ -132,3 +132,10 @@ export async function loginThrottle() {
 
 /* Used sign-in links (per instance); the admin log also records them across instances. */
 export const usedNonces = new Set<string>();
+
+/** Signing for customer sign-in links and sessions (separate key from the admin's). */
+export function customerSign(purpose: string, payload: string) {
+  const s = secret();
+  if (!s) return "";
+  return hmacHex("sha256", createHash("sha256").update(`checkout-customer|${s}`).digest("hex"), `${purpose}|${payload}`);
+}

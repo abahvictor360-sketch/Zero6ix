@@ -8,6 +8,8 @@ interface EmailInput {
   heading: string;
   paragraphs: string[];
   cta?: { label: string; url: string };
+  /** Extra links shown as a list under the main button (e.g. one receipt per service). */
+  links?: { label: string; url: string }[];
   attachments?: { filename: string; content: Buffer }[];
   replyTo?: string;
 }
@@ -15,7 +17,7 @@ interface EmailInput {
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export function renderEmail({ heading, paragraphs, cta }: Pick<EmailInput, "heading" | "paragraphs" | "cta">) {
+export function renderEmail({ heading, paragraphs, cta, links }: Pick<EmailInput, "heading" | "paragraphs" | "cta" | "links">) {
   return `<!doctype html><html><body style="margin:0;background:#f4f7f5;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table width="100%" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden" cellpadding="0" cellspacing="0">
@@ -23,6 +25,7 @@ export function renderEmail({ heading, paragraphs, cta }: Pick<EmailInput, "head
 <tr><td style="padding:28px">
 <h1 style="font-size:20px;margin:0 0 16px">${esc(heading)}</h1>
 ${paragraphs.map((p) => `<p style="font-size:15px;line-height:1.6;margin:0 0 12px;color:#334155">${esc(p)}</p>`).join("")}
+${links?.length ? `<table cellpadding="0" cellspacing="0" style="margin:16px 0 8px;width:100%">${links.map((l) => `<tr><td style="padding:6px 0;border-bottom:1px solid #e2e8f0"><a href="${esc(l.url)}" style="color:#0f3f2d;font-weight:600;text-decoration:none">&#128196; ${esc(l.label)}</a></td></tr>`).join("")}</table>` : ""}
 ${cta ? `<p style="margin:24px 0"><a href="${esc(cta.url)}" style="background:#cdf548;color:#072a1d;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:600;display:inline-block">${esc(cta.label)}</a></p>` : ""}
 </td></tr>
 <tr><td style="padding:16px 28px;background:#f8fafc;font-size:12px;color:#64748b">

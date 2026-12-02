@@ -166,6 +166,8 @@ export const FAQ_GROUPS: FaqGroup[] = [
       { q: "Can I pay a payment link in US dollars?", a: "Payment links are usually in Naira. If you need to pay in US dollars, tell us when you request the link and we will let you know whether a dollar link is available for your order." },
       { q: "Does a payment link expire?", a: "Some links have an expiry date, which is shown on the payment page. If your link has expired, contact us for a new one. We may update the amount if the exchange rate has changed." },
       { q: "What happens after I pay through a link?", a: "The page confirms your payment as soon as Paystack approves it, and you can download your invoice and receipt as PDFs right away. We then complete your order and keep you updated." },
+      { q: "Will I get a receipt for each service?", a: "Yes. When you pay for several services together, for example three services on one payment link, you get a separate receipt for each service plus one for the whole order. They're emailed to you as PDFs and you can download them any time." },
+      { q: "How do I see the services I've paid for?", a: "Go to webpurchase.app/account and enter the email you used when paying. We email you a one-time sign-in link, with no password needed. You'll see each paid service, when it renews, any access details we've set up for you, and your receipts and invoices." },
       { q: "Can someone else pay my link for me?", a: "Yes. Anyone with the link can see the invoice and pay it, so only share it with the person paying on your behalf, such as a parent, sponsor or employer." },
     ],
   },

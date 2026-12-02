@@ -70,6 +70,8 @@ export interface PayfxOrder {
   adminNote?: string;
   /** Direct bank transfer: receipts the customer uploaded and the admin's decision. */
   transfer?: TransferInfo;
+  /** Access details per service (keyed by line id) that the admin shares with the customer in /account. */
+  access?: Record<string, { value: string; encrypted: boolean; updatedAt: string; by: string }>;
   /** Set on payment links created in the admin (/checkout/link/<ref>). */
   link?: { createdBy: string; message?: string; expiresAt?: string };
 }
@@ -143,4 +145,12 @@ export async function findByInvoice(invoiceNumber: string, email: string) {
  */
 export function supabaseAuthHeaders(k: string): Record<string, string> {
   return k.startsWith("eyJ") ? { apikey: k, Authorization: `Bearer ${k}` } : { apikey: k };
+}
+
+/** All orders for one customer email, newest first. */
+export async function listOrdersByEmail(email: string) {
+  const e = String(email).trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(e)) return [];
+  const rows = await rest<Row[]>(`?email=${eq(e)}&order=data->>createdAt.desc&limit=200`);
+  return rows.map((r) => toOrder(r)!);
 }

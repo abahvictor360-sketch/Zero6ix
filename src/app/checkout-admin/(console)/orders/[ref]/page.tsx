@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Building2, CheckCircle2, Download, ExternalLink, FileText, Mail, Phone, Receipt, RefreshCw, Trash2, Undo2, XCircle } from "lucide-react";
 import { getBankSettings, receiptUrl } from "@/lib/payfx/transfer";
+import { openAccess, sealAccess } from "@/lib/payfx/access";
 import { getOrder } from "@/lib/payfx/store";
 import { StoreError } from "@/lib/payfx/admin-store";
 import { gatewayName, money } from "@/lib/payfx/catalog";
@@ -14,7 +15,7 @@ import { linkExpired } from "@/lib/payfx/store";
 import { ShareLink } from "../../links/share-link";
 import { SubmitButton } from "@/components/forms";
 import {
-  confirmTransferAction, deleteOrderAction, emailCustomerAction, markPaidAction, markUnpaidAction, rejectTransferAction, saveOrderNoteAction, verifyOrderAction,
+  confirmTransferAction, deleteOrderAction, saveAccessAction, emailCustomerAction, markPaidAction, markUnpaidAction, rejectTransferAction, saveOrderNoteAction, verifyOrderAction,
 } from "../../../actions";
 import { ConfirmForm } from "../../confirm-form";
 import { Flash } from "../../flash";
@@ -113,6 +114,32 @@ export default async function AdminOrderPage({ params, searchParams }: {
               <span>Total</span><span>{money(order.total, order.currency)}</span>
             </div>
           </section>
+
+          {paid && (
+            <section className="card">
+              <h2 className="font-semibold">Customer access</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Details the customer sees when they sign in at /account with {order.customer.email} (e.g. API key, login, setup notes). Stored {sealAccess("x").encrypted ? "encrypted" : "as text (set CREDENTIALS_ENCRYPTION_KEY in Vercel to encrypt)"}; never emailed.
+              </p>
+              <div className="mt-3 space-y-4">
+                {order.items.map((l) => {
+                  const current = openAccess(order.access?.[l.id]) ?? "";
+                  return (
+                    <form key={l.id} action={saveAccessAction} className="space-y-2 rounded-2xl border border-slate-200 p-3 dark:border-white/10">
+                      <input type="hidden" name="ref" value={order.ref} />
+                      <input type="hidden" name="line" value={l.id} />
+                      <p className="text-sm font-medium">{l.name}{l.subtitle ? ` (${l.subtitle})` : ""}</p>
+                      <textarea name="value" defaultValue={current} className="input min-h-16 font-mono text-xs" placeholder="Paste access details for the customer (leave empty to remove)" maxLength={4000} aria-label={`Access details for ${l.name}`} />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="notify" defaultChecked={!current} className="h-4 w-4 accent-brand-700" /> Email the customer that it&apos;s ready</label>
+                        <SubmitButton className="btn btn-outline btn-sm" pendingText="Saving…">Save</SubmitButton>
+                      </div>
+                    </form>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           <section className="card">
             <h2 className="font-semibold">Payment</h2>

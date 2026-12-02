@@ -114,7 +114,10 @@ export function PayfxCheckout({
             {single ? (
               <Link href="/checkout" className="inline-flex items-center gap-1 text-sm text-white/70 hover:text-white"><ArrowLeft className="h-4 w-4" /> All services</Link>
             ) : <span className="eyebrow !text-lime-300">Checkout</span>}
-            <button type="button" onClick={() => findRef.current?.showModal()} className="btn btn-ghost-light btn-sm"><FileSearch className="h-4 w-4" /> Find my invoice</button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => findRef.current?.showModal()} className="btn btn-ghost-light btn-sm"><FileSearch className="h-4 w-4" /> Find my invoice</button>
+              <Link href="/account" className="btn btn-ghost-light btn-sm">My services</Link>
+            </div>
           </div>
           <h1 className="mt-5 text-3xl font-bold tracking-tight sm:text-4xl">
             {!single && <span className="mr-3 text-lime-400">07</span>}{heading}

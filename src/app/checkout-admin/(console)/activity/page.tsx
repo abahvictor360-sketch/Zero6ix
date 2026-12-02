@@ -30,6 +30,9 @@ const LABELS: Record<string, string> = {
   transfer_confirmed: "Confirmed bank transfer",
   transfer_rejected: "Rejected transfer receipt",
   bank_settings_changed: "Changed bank transfer details",
+  gateways_changed: "Changed payment gateways",
+  access_saved: "Saved customer access details",
+  access_removed: "Removed customer access details",
   link_created: "Created payment link",
   link_emailed: "Emailed payment link",
 };

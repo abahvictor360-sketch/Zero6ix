@@ -13,7 +13,8 @@ import {
 import { createOrder, getOrder, newOrderRef, storeConfigured, updateOrder } from "@/lib/payfx/store";
 import { usableGateways } from "@/lib/payfx/gateways";
 import { getBankSettings } from "@/lib/payfx/transfer";
-import { removePaidItems, restoreItems } from "@/lib/payfx/fulfil";
+import { onOrderPaid, restoreItems } from "@/lib/payfx/fulfil";
+import { sealAccess } from "@/lib/payfx/access";
 import { confirmPayment } from "@/lib/payfx/orders";
 import { convert, gatewayName, money, round2 } from "@/lib/payfx/catalog";
 import { getProductsById, PRODUCTS_TAG } from "@/lib/payfx/products";
@@ -217,7 +218,7 @@ export async function markPaidAction(form: FormData) {
     const order = await getOrder(ref);
     if (!order) redirect(back("/orders", { error: "Order not found." }));
     if (order.status !== "paid") {
-      await updateOrder(ref, {
+      const paidOrder = await updateOrder(ref, {
         status: "paid",
         paidAt: new Date().toISOString(),
         paidRef: p.data.reference || "MANUAL",
@@ -226,7 +227,7 @@ export async function markPaidAction(form: FormData) {
         manualPayment: { method: p.data.method, reference: p.data.reference ?? "", note: p.data.note ?? "", by: admin },
         ...(order.transfer ? { transfer: { ...order.transfer, status: "confirmed" as const, reviewedBy: admin, reviewedAt: new Date().toISOString() } } : {}),
       });
-      const removed = await removePaidItems(order);
+      const removed = paidOrder ? await onOrderPaid(paidOrder, { skipTeamEmail: true }) : [];
       await logAdmin(admin, "order_marked_paid", ref, { invoice: order.invoiceNumber, method: p.data.method, reference: p.data.reference, note: p.data.note, itemsRemoved: removed });
     }
   } catch (e) {
@@ -234,7 +235,7 @@ export async function markPaidAction(form: FormData) {
     redirect(back(orderPath(ref), { error: errText(e) }));
   }
   revalidatePath(ADMIN_BASE, "layout");
-  redirect(back(orderPath(ref), { notice: "Marked as paid. The receipt is now available." }));
+  redirect(back(orderPath(ref), { notice: "Marked as paid. The customer was emailed their receipts (one per service)." }));
 }
 
 export async function markUnpaidAction(form: FormData) {
@@ -263,24 +264,26 @@ export async function emailCustomerAction(form: FormData) {
     const order = await getOrder(ref);
     if (!order) redirect(back("/orders", { error: "Order not found." }));
     if (kind === "receipt" && order.status !== "paid") redirect(back(orderPath(ref), { error: "The receipt is only available once the order is paid." }));
+    if (kind === "receipt") {
+      // Same email as on payment: one receipt per service, attached and linked.
+      await onOrderPaid(order, { skipTeamEmail: true });
+      await logAdmin(admin, "order_receipt_emailed", ref, { invoice: order.invoiceNumber, to: order.customer.email });
+      redirect(back(orderPath(ref), { notice: `Receipt${order.items.length > 1 ? `s (one per service)` : ""} emailed to ${order.customer.email}.` }));
+    }
     const base = await siteUrl();
     const first = order.customer.name.split(" ")[0] || "there";
     const total = money(order.total, order.currency);
     const ok = await sendEmail({
       to: order.customer.email,
-      subject: kind === "receipt" ? `Receipt ${order.invoiceNumber} from ${site.name}` : `Invoice ${order.invoiceNumber} from ${site.name}`,
-      heading: kind === "receipt" ? `Thank you, ${first}` : `Hello ${first}`,
-      paragraphs: kind === "receipt"
-        ? [`We have received your payment of ${total} for invoice ${order.invoiceNumber}.`, "You can view and download your receipt using the button below."]
-        : [`Here is your invoice ${order.invoiceNumber} for ${total}.`, "You can view it, download a PDF, or pay online using the button below."],
-      cta: kind === "receipt"
-        ? { label: "View receipt", url: `${base}/checkout/invoice/${order.ref}` }
-        : { label: `View and pay ${total}`, url: `${base}/checkout/link/${order.ref}` },
+      subject: `Invoice ${order.invoiceNumber} from ${site.name}`,
+      heading: `Hello ${first}`,
+      paragraphs: [`Here is your invoice ${order.invoiceNumber} for ${total}.`, "You can view it, download a PDF, or pay online using the button below."],
+      cta: { label: `View and pay ${total}`, url: `${base}/checkout/link/${order.ref}` },
     });
     if (!ok) msg = { error: "The email could not be sent. Check that RESEND_API_KEY is set." };
     else {
       await logAdmin(admin, `order_${kind}_emailed`, ref, { invoice: order.invoiceNumber, to: order.customer.email });
-      msg = { notice: `${kind === "receipt" ? "Receipt" : "Invoice"} emailed to ${order.customer.email}.` };
+      msg = { notice: `Invoice emailed to ${order.customer.email}.` };
     }
   } catch (e) {
     unstable_rethrow(e);
@@ -532,7 +535,7 @@ export async function confirmTransferAction(form: FormData) {
     if (order.status === "paid") redirect(back(orderPath(ref), { notice: "This order is already paid." }));
     const bank = await getBankSettings();
     const now = new Date().toISOString();
-    await updateOrder(ref, {
+    const paidOrder = await updateOrder(ref, {
       status: "paid",
       paidAt: now,
       paidRef: reference || "BANK-TRANSFER",
@@ -541,20 +544,9 @@ export async function confirmTransferAction(form: FormData) {
       manualPayment: { method: "bank_transfer", reference, note: "Transfer receipt confirmed", by: admin },
       transfer: { ...(order.transfer ?? { receipts: [] }), status: "confirmed", reviewedBy: admin, reviewedAt: now, rejectedReason: undefined },
     });
-    const removed = await removePaidItems(order);
+    const removed = paidOrder ? await onOrderPaid(paidOrder, { skipTeamEmail: true }) : [];
     await logAdmin(admin, "transfer_confirmed", ref, { invoice: order.invoiceNumber, reference, total: order.total, itemsRemoved: removed });
-    const base = await siteUrl();
-    const sent = await sendEmail({
-      to: order.customer.email,
-      subject: `Payment confirmed: ${order.invoiceNumber}`,
-      heading: `Payment received. Thank you, ${order.customer.name.split(" ")[0] || "there"}!`,
-      paragraphs: [
-        `We've confirmed your bank transfer of ${money(order.total, order.currency)} for invoice ${order.invoiceNumber}.`,
-        "Your receipt is ready to view and download.",
-      ],
-      cta: { label: "View receipt", url: `${base}/checkout/link/${order.ref}` },
-    });
-    msg = { notice: `Payment confirmed and marked paid.${sent ? ` ${order.customer.email} was emailed their receipt.` : ""}` };
+    msg = { notice: `Payment confirmed and marked paid. ${order.customer.email} was emailed ${order.items.length > 1 ? `a receipt for each of the ${order.items.length} services` : "their receipt"}.` };
   } catch (e) {
     unstable_rethrow(e);
     msg = { error: errText(e) };
@@ -636,4 +628,44 @@ export async function saveGatewaysAction(_: ActionState | null, form: FormData):
   return on.length
     ? { ok: true, message: `Saved. Card payments now go through ${on.join(" and ")}${on.length > 1 ? ` (${on[0]} first)` : ""}.` }
     : { ok: true, message: "Saved. Card gateways are off: customers can only pay by bank transfer." };
+}
+
+/* ================= Customer access details ================= */
+
+export async function saveAccessAction(form: FormData) {
+  const admin = await requireAdmin();
+  const ref = String(form.get("ref") ?? "");
+  const lineId = String(form.get("line") ?? "");
+  const value = String(form.get("value") ?? "").trim().slice(0, 4000);
+  const notify = form.get("notify") === "on";
+  let msg: Record<string, string>;
+  try {
+    const order = await getOrder(ref);
+    if (!order) redirect(back("/orders", { error: "Order not found." }));
+    const line = order.items.find((l) => l.id === lineId);
+    if (!line) redirect(back(orderPath(ref), { error: "Service not found on this order." }));
+    const access = { ...(order.access ?? {}) };
+    if (value) access[lineId] = { ...sealAccess(value), updatedAt: new Date().toISOString(), by: admin };
+    else delete access[lineId];
+    await updateOrder(ref, { access });
+    await logAdmin(admin, value ? "access_saved" : "access_removed", ref, { invoice: order.invoiceNumber, name: line.name });
+    if (value && notify) {
+      const base = await siteUrl();
+      await sendEmail({
+        to: order.customer.email,
+        subject: `Your ${line.name} is ready`,
+        heading: `${line.name}${line.subtitle ? ` (${line.subtitle})` : ""} is ready`,
+        paragraphs: [
+          `Hello ${order.customer.name.split(" ")[0] || "there"}, the access details for ${line.name} are now in your account.`,
+          "For your security we don't send them by email. Sign in with this email address to view them.",
+        ],
+        cta: { label: "View my services", url: `${base}/account` },
+      });
+    }
+    msg = { notice: value ? `Access details saved${sealAccess("x").encrypted ? " (encrypted)" : ""}.${notify ? ` ${order.customer.email} was told to sign in and view them.` : ""}` : "Access details removed." };
+  } catch (e) {
+    unstable_rethrow(e);
+    msg = { error: errText(e) };
+  }
+  redirect(back(orderPath(ref), msg));
 }

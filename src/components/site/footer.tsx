@@ -5,7 +5,7 @@ import { accountsEnabled, site } from "@/lib/site";
 
 const COLS = [
   { title: "Product", links: [["Services", "/services"], ["Shop & Ship", "/shop-and-ship"], ["Pricing & calculator", "/pricing"], ...(accountsEnabled ? [["Track an order", "/track"]] : [])] },
-  { title: "Company", links: [["About us", "/about"], ["Contact us", "/contact"], ["FAQ", "/faq"]] },
+  { title: "Company", links: [["About us", "/about"], ["Contact us", "/contact"], ["FAQ", "/faq"], ["My services", "/account"]] },
   { title: "Legal", links: [["Terms of Service", "/legal/terms"], ["Privacy Policy", "/legal/privacy"], ["Refund Policy", "/legal/refund"], ["Prohibited Items", "/legal/prohibited-items"]] },
 ];
 

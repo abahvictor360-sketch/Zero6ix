@@ -1,7 +1,7 @@
 import "server-only";
 import { GATEWAYS } from "./gateways";
 import { getOrder, updateOrder, type PayfxOrder } from "./store";
-import { removePaidItems } from "./fulfil";
+import { onOrderPaid } from "./fulfil";
 
 /** Each checkout attempt has its own reference: REF, then REF-R1, REF-R2… for retries. */
 export const baseRef = (payRef: string) => String(payRef || "").replace(/-R\d+$/, "");
@@ -26,8 +26,8 @@ export async function confirmPayment(payRef: string, transactionId?: string): Pr
     transactionId: result.transactionId,
     channel: result.channel,
   });
-  // Paid items come off the checkout page.
-  await removePaidItems(order);
+  // Paid items come off checkout; the customer gets a receipt per service.
+  if (paid) await onOrderPaid(paid);
   return paid;
 }
 

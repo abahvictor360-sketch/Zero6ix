@@ -5,6 +5,7 @@ import { CheckCircle2, Clock, Download, FileText, Lock, ShieldCheck } from "luci
 import { getOrder, linkExpired } from "@/lib/payfx/store";
 import { confirmPayment } from "@/lib/payfx/orders";
 import { money } from "@/lib/payfx/catalog";
+import { documentNumber } from "@/lib/payfx/pdf";
 import { LOGOS, logoSvg } from "@/lib/payfx/icons";
 import { site } from "@/lib/site";
 import { getBankSettings, transferAvailable } from "@/lib/payfx/transfer";
@@ -139,10 +140,37 @@ export default async function PaymentLinkPage({ params, searchParams }: { params
             </div>
           )}
 
+          {paid && (
+            <div>
+              <p className="text-sm font-semibold">Your receipts</p>
+              <p className="mt-0.5 text-xs text-slate-500">{order.items.length > 1 ? "One receipt for each service, plus one for the whole order." : "Download your receipt."}</p>
+              <ul className="mt-3 space-y-2">
+                {order.items.length > 1 && order.items.map((l, i) => (
+                  <li key={l.id} className="flex items-center gap-3 rounded-2xl border border-slate-200 p-3 dark:border-white/10">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-50 ring-1 ring-slate-200 dark:bg-white" dangerouslySetInnerHTML={{ __html: logoSvg(l.logo in LOGOS ? l.logo : "other", { size: 18 }) }} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{l.name}{l.subtitle ? ` (${l.subtitle})` : ""}</p>
+                      <p className="text-xs text-slate-500">{documentNumber(order, "receipt", i)} · {money(l.amount, order.currency)}</p>
+                    </div>
+                    <a href={`/checkout/invoice/${order.ref}/pdf?doc=receipt&brand=item&item=${encodeURIComponent(l.id)}`} className="btn btn-dark btn-sm shrink-0"><Download className="h-4 w-4" /> Receipt</a>
+                  </li>
+                ))}
+                <li className="flex items-center gap-3 rounded-2xl border border-slate-200 p-3 dark:border-white/10">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-lime-400 font-bold text-brand-950">W</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{order.items.length > 1 ? "Whole order" : `${order.items[0]?.name ?? "Order"}`}</p>
+                    <p className="text-xs text-slate-500">{documentNumber(order, "receipt")} · {total}</p>
+                  </div>
+                  <a href={`/checkout/invoice/${order.ref}/pdf?doc=receipt&brand=webpurchase`} className="btn btn-dark btn-sm shrink-0"><Download className="h-4 w-4" /> Receipt</a>
+                </li>
+              </ul>
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-5 dark:border-white/10">
             <Link href={`/checkout/invoice/${order.ref}`} className="btn btn-outline btn-sm"><FileText className="h-4 w-4" /> View invoice</Link>
             <a href={`/checkout/invoice/${order.ref}/pdf?doc=invoice`} className="btn btn-outline btn-sm"><Download className="h-4 w-4" /> Invoice PDF</a>
-            {paid && <a href={`/checkout/invoice/${order.ref}/pdf?doc=receipt`} className="btn btn-dark btn-sm"><Download className="h-4 w-4" /> Receipt PDF</a>}
+            <Link href="/account" className="btn btn-outline btn-sm">My services</Link>
           </div>
         </div>
       </article>

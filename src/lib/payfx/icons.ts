@@ -1,4 +1,4 @@
-import { siAnthropic, siApple, siClaude, siGooglemaps, siHostinger, siSupabase } from "simple-icons";
+import { siAnthropic, siApple, siClaude, siCloudflare, siGooglemaps, siHostinger, siSentry, siSupabase } from "simple-icons";
 import type { LogoKey } from "./catalog";
 
 /**
@@ -24,6 +24,8 @@ export const LOGOS: Record<LogoKey, Logo> = {
   googlemaps: brand(siGooglemaps),
   apple: brand(siApple),
   hostinger: brand(siHostinger),
+  sentry: brand(siSentry),
+  cloudflare: brand(siCloudflare),
   deploy: { title: "Website deployment", color: "#EA580C", kind: "stroke", paths: [
     "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M3 8h18", "M6 6h.01", "M8.5 6h.01", "M12 17v-6", "M9.5 13.5 12 11l2.5 2.5",
   ] },

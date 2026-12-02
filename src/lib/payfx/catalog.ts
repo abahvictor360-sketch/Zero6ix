@@ -21,7 +21,7 @@ export const round2 = (n: number) => Math.round(n * 100) / 100;
 export const convert = (ngnAmount: number, currency: CurrencyCode, usdRate = EXCHANGE_RATE) =>
   round2(ngnAmount * currenciesFor(usdRate)[currency].perNgn);
 
-export type LogoKey = "supabase" | "claude" | "anthropic" | "googlemaps" | "apple" | "hostinger" | "deploy" | "backup" | "monitor" | "test" | "other";
+export type LogoKey = "supabase" | "claude" | "anthropic" | "googlemaps" | "apple" | "hostinger" | "deploy" | "backup" | "monitor" | "test" | "other" | "sentry" | "cloudflare";
 
 export interface PayfxItem {
   id: string;
@@ -42,8 +42,8 @@ export const ITEMS: PayfxItem[] = [
   { id: "apple-developer", name: "Apple Developer account", period: "12 months", purpose: "Yearly membership that lets Xtend be listed on the App Store for iPhone users.", amount: 155000, logo: "apple" },
   { id: "supabase-addon", name: "Supabase add-on", period: "12 months", purpose: "Extra database capacity for X Metrics records: supply, stock, sales, expiry dates and photos.", amount: 163800, logo: "supabase" },
   { id: "vps-upgrade", name: "VPS upgrade", subtitle: "Hostinger", period: "24 months", purpose: "More memory and disk space on the server to handle X Metrics reports and data exports.", amount: 163800, logo: "hostinger" },
-  { id: "daily-backup", name: "Daily online backup", period: "12 months", purpose: "Encrypted daily copy of all company data, kept off the main server for quick recovery.", amount: 123800, logo: "backup" },
-  { id: "monitoring", name: "Error and uptime monitoring", period: "6 months", purpose: "24/7 checks on every app, with instant alerts to the admin when something fails or goes down.", amount: 110150, logo: "monitor" },
+  { id: "daily-backup", name: "Cloudflare R2", subtitle: "Daily backup", period: "12 months", purpose: "Encrypted daily copy of all company data on Cloudflare R2, kept off the main server for quick recovery.", amount: 123800, logo: "cloudflare" },
+  { id: "monitoring", name: "Sentry", subtitle: "Error and uptime monitoring", period: "6 months", purpose: "24/7 error tracking and uptime checks on every app with Sentry, with instant alerts to the admin when something fails or goes down.", amount: 110150, logo: "sentry" },
 ];
 
 export const ITEMS_BY_ID = new Map(ITEMS.map((i) => [i.id, i]));

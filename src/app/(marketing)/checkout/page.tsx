@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PayfxPage({ searchParams }: { searchParams: Promise<{ item?: string }> }) {
   const { item } = await searchParams;
-  const [{ items: products }, rateInfo, bank] = await Promise.all([getProducts(), getRateInfo(), getBankSettings()]);
+  const [{ items: products }, rateInfo, bank, gw] = await Promise.all([getProducts(), getRateInfo(), getBankSettings(), gatewayStatus()]);
   const usdRate = rateInfo.rate;
   const items = products.map((i) => ({ ...i, logoSvg: logoSvg(i.logo), logoTitle: LOGOS[i.logo].title }));
   const single = items.find((i) => i.id === item) ?? null;
@@ -47,7 +47,11 @@ export default async function PayfxPage({ searchParams }: { searchParams: Promis
       rate={usdRate}
       liveRate={rateInfo.mode === "live" && !rateInfo.fallback ? { refreshSeconds: MARKET_REFRESH_SECONDS } : null}
       currencies={currenciesFor(usdRate)}
-      gateways={{ ...gatewayStatus(), transfer: { on: transferAvailable(bank), currencies: ["NGN"] } }}
+      gateways={{
+        flutterwave: { on: gw.flutterwave.on, currencies: gw.flutterwave.currencies },
+        paystack: { on: gw.paystack.on, currencies: gw.paystack.currencies },
+        transfer: { on: transferAvailable(bank), currencies: ["NGN"] },
+      }}
       ready={storeConfigured()}
     />
   );

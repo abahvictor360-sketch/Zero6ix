@@ -15,8 +15,8 @@ type Gateways = Record<GatewayKey, { on: boolean; currencies: string[] }>;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const GATEWAY_INFO = {
-  paystack: { name: "Paystack", sub: "Card, bank, transfer, USSD", mark: "P", cls: "bg-white ring-1 ring-slate-200", logo: "/logos/paystack.svg" },
   flutterwave: { name: "Flutterwave", sub: "Card, bank transfer, USSD", mark: "F", cls: "bg-[#F5A623] text-white", logo: undefined as string | undefined },
+  paystack: { name: "Paystack", sub: "Card, bank, transfer, USSD", mark: "P", cls: "bg-white ring-1 ring-slate-200", logo: "/logos/paystack.svg" },
   transfer: { name: "Direct bank transfer", sub: "Pay into our Fidelity Bank account, then upload your receipt", mark: "₦", cls: "bg-brand-900 text-lime-400", logo: undefined as string | undefined },
 } as const;
 
@@ -32,7 +32,8 @@ export function PayfxCheckout({
   }, [liveRate, router]);
   const [selected, setSelected] = useState<string[]>(() => items.filter((i) => single || !i.test).map((i) => i.id));
   const [currency, setCurrency] = useState<CurrencyCode>("NGN");
-  const [gateway, setGateway] = useState<GatewayKey>("paystack");
+  // Default: the first payment method that's switched on (Flutterwave, then Paystack, then bank transfer).
+  const [gateway, setGateway] = useState<GatewayKey>(() => (["flutterwave", "paystack", "transfer"] as GatewayKey[]).find((g) => gateways[g].on) ?? "flutterwave");
   const [transfer, setTransfer] = useState<{ view: TransferView; link: string } | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +54,7 @@ export function PayfxCheckout({
   // Keep a usable gateway selected when the currency changes.
   useEffect(() => {
     if (!gatewayOk(gateway)) {
-      const other = (["paystack", "flutterwave", "transfer"] as GatewayKey[]).find((g) => gatewayOk(g));
+      const other = (["flutterwave", "paystack", "transfer"] as GatewayKey[]).find((g) => gatewayOk(g));
       if (other) setGateway(other);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -186,7 +187,7 @@ export function PayfxCheckout({
 
             <fieldset className="space-y-2">
               <legend className="mb-2 font-semibold">Payment method</legend>
-              {(Object.keys(GATEWAY_INFO) as (keyof typeof GATEWAY_INFO)[]).map((g) => {
+              {(Object.keys(GATEWAY_INFO) as (keyof typeof GATEWAY_INFO)[]).filter((g) => gateways[g].on).map((g) => {
                 const info = GATEWAY_INFO[g];
                 const ok = gatewayOk(g);
                 const note = !gateways[g].on ? "Not available yet" : !ok ? `Not available for ${currency} payments` : info.sub;
@@ -248,7 +249,7 @@ export function PayfxCheckout({
             )}
             <p className="flex items-start gap-2 text-xs text-slate-500">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-              You get an invoice listing every item. It is marked paid once the payment is confirmed. Card details are handled by Paystack or Flutterwave, never by us.
+              You get an invoice listing every item, and a receipt for each service once the payment is confirmed. Card details are handled by our payment partner, never by us.
             </p>
           </form>
           {transfer && <TransferModal view={transfer.view} open={transferOpen} onClose={() => setTransferOpen(false)} />}

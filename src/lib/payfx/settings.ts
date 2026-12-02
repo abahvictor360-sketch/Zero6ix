@@ -92,3 +92,22 @@ export async function getRateInfo(): Promise<RateInfo> {
 export async function getUsdRate(): Promise<number> {
   return (await getRateInfo()).rate;
 }
+
+/** One saved setting (cached 60s, refreshed when the admin saves settings). */
+export async function getSetting<T = unknown>(name: string): Promise<T | undefined> {
+  const base = (envValue("PAYFX_SUPABASE_URL") || envValue("SUPABASE_URL")).replace(/\/$/, "");
+  const key = envValue("PAYFX_SUPABASE_SERVICE_ROLE_KEY");
+  if (!base || !key) return undefined;
+  try {
+    const res = await fetch(`${base}/rest/v1/payfx_settings?select=value&key=eq.${encodeURIComponent(name)}&limit=1`, {
+      headers: supabaseAuthHeaders(key),
+      next: { revalidate: 60, tags: [SETTINGS_TAG] },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return undefined;
+    const [row] = (await res.json()) as { value: T }[];
+    return row?.value;
+  } catch {
+    return undefined;
+  }
+}

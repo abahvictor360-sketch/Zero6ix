@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { CURRENCIES, convert, gatewayName, round2, type CurrencyCode } from "@/lib/payfx/catalog";
 import { getProductsById } from "@/lib/payfx/products";
-import { GATEWAYS, type GatewayId } from "@/lib/payfx/gateways";
+import { GATEWAYS, gatewayStatus, type GatewayId } from "@/lib/payfx/gateways";
 import { createOrder, newOrderRef, storeConfigured } from "@/lib/payfx/store";
 import { siteBase } from "@/lib/payfx/orders";
 import { getUsdRate } from "@/lib/payfx/settings";
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
   } else {
     if (!(gateway in GATEWAYS)) return NextResponse.json({ error: "Choose a payment method." }, { status: 400 });
     const gw = GATEWAYS[gateway];
-    if (!gw.configured()) return NextResponse.json({ error: `${gatewayName(gateway)} is not available right now.` }, { status: 400 });
+    if (!(await gatewayStatus())[gateway].on) return NextResponse.json({ error: `${gatewayName(gateway)} is not available right now. Please choose another payment method.` }, { status: 400 });
     if (!gw.currencies().includes(currency)) {
       return NextResponse.json({ error: `${gatewayName(gateway)} does not accept ${currency}. Choose another payment method or currency.` }, { status: 400 });
     }

@@ -51,12 +51,11 @@ export default async function AdminOverview() {
   }
   const topItems = [...top.values()].sort((a, b) => b.ngn - a.ngn).slice(0, 5);
 
-  const gw = gatewayStatus();
+  const gw = await gatewayStatus();
   const setup = [
     { ok: adminStoreConfigured(), label: "Database key added in Vercel (PAYFX_SUPABASE_SERVICE_ROLE_KEY)" },
     { ok: tablesReady && products !== null, label: "Admin tables created (run supabase/leadloop/checkout_admin.sql)" },
-    { ok: gw.paystack.on, label: "Paystack key added (PAYSTACK_SECRET_KEY)" },
-    { ok: gw.flutterwave.on, label: "Flutterwave key added (optional)" },
+    { ok: gw.flutterwave.configured, label: "Flutterwave key added (FLUTTERWAVE_SECRET_KEY): the default card payment" },
     { ok: Boolean(envValue("RESEND_API_KEY")), label: "Email sending (Resend) connected" },
   ];
   const setupDone = setup.filter((s) => s.ok).length;

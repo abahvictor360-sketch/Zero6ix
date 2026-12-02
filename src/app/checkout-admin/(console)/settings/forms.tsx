@@ -3,7 +3,7 @@ import { useActionState, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import type { RateInfo } from "@/lib/payfx/settings";
 import { ActionForm, FormMessage, SubmitButton } from "@/components/forms";
-import { refreshRateAction, saveBankAction, saveRateAction, testEmailAction } from "../../actions";
+import { refreshRateAction, saveBankAction, saveGatewaysAction, saveRateAction, testEmailAction } from "../../actions";
 
 const fmtN = (n: number) => `₦${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 
@@ -109,6 +109,27 @@ export function BankForm({ bank }: { bank: { enabled: boolean; bank: string; acc
       </div>
       <FormMessage state={state} />
       <SubmitButton className="btn btn-dark" pendingText="Saving…">Save bank details</SubmitButton>
+    </ActionForm>
+  );
+}
+
+export function GatewayForm({ gateways }: { gateways: { id: string; name: string; enabled: boolean; configured: boolean; currencies: string[]; keyName: string }[] }) {
+  const [state, action, pending] = useActionState(saveGatewaysAction, null);
+  return (
+    <ActionForm action={action} pending={pending} className="mt-3 space-y-2">
+      {gateways.map((g, i) => (
+        <label key={g.id} className="flex items-start gap-3 rounded-2xl border border-slate-200 p-3 text-sm dark:border-white/10">
+          <input type="checkbox" name={g.id} defaultChecked={g.enabled} className="mt-0.5 h-4 w-4 accent-brand-700" />
+          <span>
+            <strong className="block">{g.name}{i === 0 ? " (preferred)" : ""}</strong>
+            <span className="text-slate-500">
+              {g.configured ? `Key added · takes ${g.currencies.join(", ")}` : `Key missing: add ${g.keyName} in Vercel`}
+            </span>
+          </span>
+        </label>
+      ))}
+      <FormMessage state={state} />
+      <SubmitButton className="btn btn-dark" pendingText="Saving…">Save gateways</SubmitButton>
     </ActionForm>
   );
 }

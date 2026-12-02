@@ -95,9 +95,38 @@ const paystack = {
 
 export const GATEWAYS = { flutterwave, paystack } as const;
 
-export function gatewayStatus() {
+/** Card gateways in order of preference: the first one switched on is the default. */
+export const CARD_GATEWAYS = ["flutterwave", "paystack"] as const;
+
+/** Which gateways the admin has switched on for NEW payments (Admin > Settings). Flutterwave on, Paystack off by default. */
+export const DEFAULT_SWITCHES: Record<GatewayId, boolean> = { flutterwave: true, paystack: false };
+
+export async function getGatewaySwitches(): Promise<Record<GatewayId, boolean>> {
+  const { getSetting } = await import("./settings");
+  const saved = (await getSetting<Partial<Record<GatewayId, boolean>>>("gateways")) ?? {};
   return {
-    flutterwave: { on: flutterwave.configured(), currencies: flutterwave.currencies() },
-    paystack: { on: paystack.configured(), currencies: paystack.currencies() },
+    flutterwave: typeof saved.flutterwave === "boolean" ? saved.flutterwave : DEFAULT_SWITCHES.flutterwave,
+    paystack: typeof saved.paystack === "boolean" ? saved.paystack : DEFAULT_SWITCHES.paystack,
   };
+}
+
+export interface GatewayState { on: boolean; currencies: string[]; configured: boolean; enabled: boolean }
+
+/**
+ * Gateways that can take NEW payments: key set in Vercel AND switched on in the admin.
+ * (Checking an existing payment only needs the key, so turning a gateway off never loses a payment.)
+ */
+export async function gatewayStatus(): Promise<Record<GatewayId, GatewayState>> {
+  const sw = await getGatewaySwitches();
+  const state = (g: GatewayId): GatewayState => {
+    const configured = GATEWAYS[g].configured();
+    return { on: configured && sw[g], currencies: GATEWAYS[g].currencies(), configured, enabled: sw[g] };
+  };
+  return { flutterwave: state("flutterwave"), paystack: state("paystack") };
+}
+
+/** Card gateways that can take a new payment in this currency, in order of preference. */
+export async function usableGateways(currency: string): Promise<GatewayId[]> {
+  const st = await gatewayStatus();
+  return CARD_GATEWAYS.filter((g) => st[g].on && st[g].currencies.includes(currency));
 }

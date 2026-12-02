@@ -11,7 +11,7 @@ import {
   StoreError, updateMessage, updateProduct, type MessageStatus,
 } from "@/lib/payfx/admin-store";
 import { createOrder, getOrder, newOrderRef, storeConfigured, updateOrder } from "@/lib/payfx/store";
-import { GATEWAYS } from "@/lib/payfx/gateways";
+import { usableGateways } from "@/lib/payfx/gateways";
 import { getBankSettings } from "@/lib/payfx/transfer";
 import { removePaidItems, restoreItems } from "@/lib/payfx/fulfil";
 import { confirmPayment } from "@/lib/payfx/orders";
@@ -435,7 +435,7 @@ export async function createPaymentLinkAction(_: ActionState | null, form: FormD
   const d = parsed.data;
 
   // The link offers every connected gateway that takes this currency (plus bank transfer for Naira).
-  const usable = (["paystack", "flutterwave"] as const).filter((g) => GATEWAYS[g].configured() && GATEWAYS[g].currencies().includes(d.currency));
+  const usable = await usableGateways(d.currency);
   const bankOn = d.currency === "NGN" && (await getBankSettings()).enabled;
   if (!usable.length && !bankOn) {
     return { error: d.currency === "USD"
@@ -618,4 +618,22 @@ export async function saveBankAction(_: ActionState | null, form: FormData): Pro
   revalidateTag(SETTINGS_TAG);
   revalidatePath("/checkout");
   return { ok: true, message: enabled ? `Saved. Customers can pay by transfer to ${bank} ${accountNumber} (${accountName}).` : "Saved. Bank transfer is switched off at checkout." };
+}
+
+export async function saveGatewaysAction(_: ActionState | null, form: FormData): Promise<ActionState> {
+  const admin = await requireAdmin();
+  const value = { flutterwave: form.get("flutterwave") === "on", paystack: form.get("paystack") === "on" };
+  try {
+    await setSetting("gateways", value, admin);
+    await logAdmin(admin, "gateways_changed", "gateways", value);
+  } catch (e) {
+    return { error: errText(e) };
+  }
+  revalidateTag(SETTINGS_TAG);
+  revalidatePath("/checkout");
+  revalidatePath(ADMIN_BASE, "layout");
+  const on = (["flutterwave", "paystack"] as const).filter((g) => value[g]).map((g) => gatewayName(g));
+  return on.length
+    ? { ok: true, message: `Saved. Card payments now go through ${on.join(" and ")}${on.length > 1 ? ` (${on[0]} first)` : ""}.` }
+    : { ok: true, message: "Saved. Card gateways are off: customers can only pay by bank transfer." };
 }

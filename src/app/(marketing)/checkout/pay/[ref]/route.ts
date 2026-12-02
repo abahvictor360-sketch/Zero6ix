@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { GATEWAYS } from "@/lib/payfx/gateways";
+import { GATEWAYS, usableGateways } from "@/lib/payfx/gateways";
 import { getOrder, linkExpired, updateOrder } from "@/lib/payfx/store";
 import { confirmPayment, siteBase } from "@/lib/payfx/orders";
 import { site } from "@/lib/site";
@@ -23,13 +23,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ ref:
     // The previous attempt may have gone through after all (checked with the gateway it used).
     order = (await confirmPayment(order.payRef).catch(() => null)) ?? order;
     if (order.status === "paid") return NextResponse.redirect(invoice);
-    // Customer picked a different card gateway: switch to it if it can take this currency.
-    if ((via === "paystack" || via === "flutterwave") && via !== order.gateway) {
-      const gw = GATEWAYS[via];
-      if (gw.configured() && gw.currencies().includes(order.currency)) {
-        order = (await updateOrder(order.ref, { gateway: via })) ?? order;
-      }
-    }
+    // Use the gateway the customer picked, or move off a gateway that has been switched off.
+    const usable = await usableGateways(order.currency);
+    const wanted = via === "paystack" || via === "flutterwave" ? via : order.gateway;
+    const next = wanted !== "transfer" && usable.includes(wanted) ? wanted : order.gateway === "transfer" ? "transfer" : (usable[0] ?? null);
+    if (!next) return NextResponse.redirect(`${base}/checkout/link/${order.ref}${order.currency === "NGN" ? "?pay=transfer" : ""}`);
+    if (next !== order.gateway) order = (await updateOrder(order.ref, { gateway: next })) ?? order;
     // Bank transfer orders: show the account details and receipt upload.
     if (order.gateway === "transfer") return NextResponse.redirect(`${base}/checkout/link/${order.ref}?pay=transfer`);
     const attempts = (order.attempts ?? 0) + 1;

@@ -10,7 +10,7 @@ import { site } from "@/lib/site";
 import { getBankSettings, transferAvailable } from "@/lib/payfx/transfer";
 import { toTransferView } from "@/lib/payfx/transfer-view";
 import { TransferButton } from "@/components/payfx/transfer-modal";
-import { GATEWAYS } from "@/lib/payfx/gateways";
+import { usableGateways } from "@/lib/payfx/gateways";
 
 export const metadata: Metadata = {
   title: "Payment request",
@@ -34,9 +34,7 @@ export default async function PaymentLinkPage({ params, searchParams }: { params
   const first = order.customer.name.split(" ")[0];
   const canTransfer = !paid && !expired && order.currency === "NGN" && transferAvailable(bank);
   // Every card gateway that's connected and takes this invoice's currency; the invoice's own gateway first.
-  const cardGateways = (["paystack", "flutterwave"] as const)
-    .filter((g) => GATEWAYS[g].configured() && GATEWAYS[g].currencies().includes(order.currency))
-    .sort((a, b) => Number(b === order.gateway) - Number(a === order.gateway));
+  const cardGateways = await usableGateways(order.currency);
   const canCard = !paid && !expired && cardGateways.length > 0;
   const awaiting = !paid && order.transfer?.status === "submitted";
 

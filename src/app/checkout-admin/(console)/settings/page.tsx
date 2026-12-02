@@ -7,7 +7,7 @@ import { gatewayStatus } from "@/lib/payfx/gateways";
 import { envValue } from "@/lib/env";
 import { site } from "@/lib/site";
 import { Alert, PageHeader } from "@/components/ui";
-import { BankForm, RateForm, RefreshRateButton, TestEmailButton } from "./forms";
+import { BankForm, GatewayForm, RateForm, RefreshRateButton, TestEmailButton } from "./forms";
 import { getBankSettings } from "@/lib/payfx/transfer";
 
 export const metadata = { title: "Settings" };
@@ -32,7 +32,7 @@ export default async function AdminSettings() {
     }
   }
   const [info, bank] = await Promise.all([getRateInfo(), getBankSettings()]);
-  const gw = gatewayStatus();
+  const gw = await gatewayStatus();
 
   return (
     <>
@@ -67,14 +67,14 @@ export default async function AdminSettings() {
 
         <section className="card">
           <h2 className="font-semibold">Payment gateways</h2>
-          <p className="muted mt-1 text-sm">Keys are set in Vercel (Settings &gt; Environment Variables).</p>
-          <ul className="mt-2 divide-y divide-slate-100 dark:divide-white/10">
-            {(["paystack", "flutterwave"] as const).map((g) => (
-              <Status key={g} ok={gw[g].on}>
-                <strong>{gatewayName(g)}</strong>{g === "paystack" ? " (default)" : ""}: {gw[g].on ? `connected, accepts ${gw[g].currencies.join(", ")}` : `not connected (${g === "paystack" ? "PAYSTACK_SECRET_KEY" : "FLUTTERWAVE_SECRET_KEY"} missing)`}
-              </Status>
-            ))}
-          </ul>
+          <p className="muted mt-1 text-sm">Switch card gateways on or off for new payments. The first one switched on is the default. Keys are set in Vercel.</p>
+          <GatewayForm
+            gateways={(["flutterwave", "paystack"] as const).map((g) => ({
+              id: g, name: gatewayName(g), enabled: gw[g].enabled, configured: gw[g].configured, currencies: gw[g].currencies,
+              keyName: g === "paystack" ? "PAYSTACK_SECRET_KEY" : "FLUTTERWAVE_SECRET_KEY",
+            }))}
+          />
+          <p className="hint mt-3">Switching a gateway off only stops new payments with it. Payments already made are still checked and confirmed.</p>
         </section>
 
         <section className="card">

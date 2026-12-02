@@ -70,7 +70,9 @@ export interface PayfxOrder {
   adminNote?: string;
   /** Direct bank transfer: receipts the customer uploaded and the admin's decision. */
   transfer?: TransferInfo;
-  /** Access details per service (keyed by line id) that the admin shares with the customer in /account. */
+  /** Per-service details the admin manages (login details, status, renewal date), keyed by line id. */
+  services?: Record<string, import("./service").ServiceEntry>;
+  /** Older free-text access details per service (keyed by line id). */
   access?: Record<string, { value: string; encrypted: boolean; updatedAt: string; by: string }>;
   /** Set on payment links created in the admin (/checkout/link/<ref>). */
   link?: { createdBy: string; message?: string; expiresAt?: string };

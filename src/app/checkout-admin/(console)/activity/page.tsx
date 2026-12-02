@@ -32,6 +32,7 @@ const LABELS: Record<string, string> = {
   bank_settings_changed: "Changed bank transfer details",
   gateways_changed: "Changed payment gateways",
   access_saved: "Saved customer access details",
+  service_updated: "Updated a customer's service dashboard",
   access_removed: "Removed customer access details",
   link_created: "Created payment link",
   link_emailed: "Emailed payment link",

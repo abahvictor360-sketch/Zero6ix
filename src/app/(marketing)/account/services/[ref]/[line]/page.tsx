@@ -2,14 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarClock, CreditCard, Download, FileText, KeyRound, Mail, RefreshCw, UserRound } from "lucide-react";
-import { requireCustomer } from "@/lib/payfx/customer-auth";
+import { currentCustomer } from "@/lib/payfx/customer-auth";
+import { currentAdmin } from "@/lib/payfx/admin-auth";
+import { redirect } from "next/navigation";
+import { serviceView, STATUS_LABEL } from "@/lib/payfx/service";
+import { ServiceEditForm } from "@/components/payfx/service-edit-form";
+import { ServiceDetailsView } from "../../../service-details";
 import { getOrder, listOrdersByEmail } from "@/lib/payfx/store";
 import { gatewayName, money } from "@/lib/payfx/catalog";
 import { LOGOS, logoSvg } from "@/lib/payfx/icons";
 import { documentNumber } from "@/lib/payfx/pdf";
-import { openAccess, serviceDates } from "@/lib/payfx/access";
 import { site } from "@/lib/site";
-import { AccessReveal } from "../../../access-reveal";
 
 export const metadata: Metadata = { title: "Service dashboard", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -42,17 +45,19 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 /** One customer's dashboard for one paid service: payment, account, login details, receipts. */
-export default async function ServiceDashboard({ params }: { params: Promise<{ ref: string; line: string }> }) {
-  const email = await requireCustomer();
-  const { ref, line } = await params;
+export default async function ServiceDashboard({ params, searchParams }: { params: Promise<{ ref: string; line: string }>; searchParams: Promise<{ notice?: string; error?: string }> }) {
+  const [{ ref, line }, sp, admin, customer] = await Promise.all([params, searchParams, currentAdmin(), currentCustomer()]);
+  if (!admin && !customer) redirect("/account/login");
   const order = await getOrder(decodeURIComponent(ref)).catch(() => null);
-  if (!order || order.customer.email.toLowerCase() !== email || order.status !== "paid") notFound();
+  // The customer who paid, or a signed-in admin (who can also edit it).
+  if (!order || order.status !== "paid" || (!admin && order.customer.email.toLowerCase() !== customer)) notFound();
+  const email = order.customer.email.toLowerCase();
   const index = order.items.findIndex((l) => l.id === decodeURIComponent(line));
   if (index < 0) notFound();
   const l = order.items[index];
   const many = order.items.length > 1;
-  const dates = serviceDates(l, order);
-  const access = openAccess(order.access?.[l.id]);
+  const view = serviceView(order, l);
+  const dates = { start: view.start, end: view.end, active: !view.expired };
   const logo = l.logo in LOGOS ? l.logo : "other";
   const color = LOGOS[logo].color === "#000000" ? "#111111" : LOGOS[logo].color;
   const ink = inkFor(color);
@@ -75,18 +80,44 @@ export default async function ServiceDashboard({ params }: { params: Promise<{ r
             {l.subtitle && <p className="mt-0.5 opacity-85">{l.subtitle}</p>}
           </div>
           <div className="sm:text-right">
-            <span className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${dates.active ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>{dates.active ? "ACTIVE" : "EXPIRED"}</span>
+            <span className={`inline-flex rounded-full px-3 py-1 text-xs font-bold uppercase ${view.status === "active" ? "bg-emerald-100 text-emerald-800" : view.status === "setting_up" ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800"}`}>{STATUS_LABEL[view.status]}</span>
             <p className="mt-2 text-sm opacity-90">{dates.end ? `${dates.active ? "Renews" : "Ended"} ${day(dates.end)}` : "One-time payment"}</p>
           </div>
         </div>
       </header>
 
+      {(sp.notice || sp.error) && (
+        <p role="status" className={`mt-4 rounded-2xl border px-4 py-3 text-sm ${sp.error ? "border-red-200 bg-red-50 text-red-900" : "border-emerald-200 bg-emerald-50 text-emerald-900"}`}>{sp.error || sp.notice}</p>
+      )}
+
+      {admin && (
+        <details open className="mt-6 rounded-3xl border-2 border-dashed border-brand-700 bg-brand-50/60 p-5 dark:border-lime-400 dark:bg-lime-400/5">
+          <summary className="cursor-pointer font-semibold">Admin: edit this dashboard <span className="text-xs font-normal text-slate-500">(only you see this panel; {order.customer.email} sees the result)</span></summary>
+          <div className="mt-4">
+            <ServiceEditForm
+              orderRef={order.ref}
+              lineId={l.id}
+              returnTo={`/account/services/${encodeURIComponent(order.ref)}/${encodeURIComponent(l.id)}`}
+              values={{ ...view.details, status: view.rawStatus, renewsOverride: view.renewsOverride, computedEnd: view.end && !view.renewsOverride ? day(view.end) : "", message: view.message }}
+            />
+            <Link href={`/checkout-admin/orders/${encodeURIComponent(order.ref)}`} className="mt-3 inline-block text-xs font-medium text-brand-700 underline dark:text-lime-400">Open the order in the admin</Link>
+          </div>
+        </details>
+      )}
+
+      {view.message && (
+        <div className="mt-6 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+          <p className="font-semibold">Message from {site.name}</p>
+          <p className="mt-1 whitespace-pre-wrap">{view.message}</p>
+        </div>
+      )}
+
       <div className="mt-6 grid gap-6 md:grid-cols-2">
         <Card icon={<KeyRound className="h-4 w-4" />} title="Login details">
-          {access
-            ? <AccessReveal value={access} />
+          {view.hasDetails
+            ? <ServiceDetailsView details={view.details} name={l.name} />
             : <p className="text-sm text-slate-600 dark:text-slate-300">Your login details for {l.name} will appear here as soon as we&apos;ve set them up. We&apos;ll email you when they&apos;re ready.</p>}
-          {order.access?.[l.id]?.updatedAt && <p className="mt-2 text-xs text-slate-500">Updated {day(order.access[l.id].updatedAt)}</p>}
+          {view.updatedAt && view.hasDetails && <p className="mt-2 text-xs text-slate-500">Updated {day(view.updatedAt)}</p>}
         </Card>
 
         <Card icon={<CreditCard className="h-4 w-4" />} title="Payment">

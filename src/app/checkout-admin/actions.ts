@@ -15,6 +15,7 @@ import { usableGateways } from "@/lib/payfx/gateways";
 import { getBankSettings } from "@/lib/payfx/transfer";
 import { onOrderPaid, restoreItems } from "@/lib/payfx/fulfil";
 import { sealAccess } from "@/lib/payfx/access";
+import { sealDetails } from "@/lib/payfx/service";
 import { confirmPayment } from "@/lib/payfx/orders";
 import { convert, gatewayName, money, round2 } from "@/lib/payfx/catalog";
 import { getProductsById, PRODUCTS_TAG } from "@/lib/payfx/products";
@@ -668,4 +669,65 @@ export async function saveAccessAction(form: FormData) {
     msg = { error: errText(e) };
   }
   redirect(back(orderPath(ref), msg));
+}
+
+/* ================= Service dashboards (admin edits) ================= */
+
+const SERVICE_STATUSES = ["active", "setting_up", "suspended", "cancelled"] as const;
+
+export async function saveServiceAction(form: FormData) {
+  const admin = await requireAdmin();
+  const ref = String(form.get("ref") ?? "");
+  const lineId = String(form.get("line") ?? "");
+  const ret = String(form.get("return") ?? "");
+  const backTo = (params: Record<string, string>) =>
+    ret.startsWith("/account/services/") || ret.startsWith(`${ADMIN_BASE}/orders/`) ? `${ret}?${new URLSearchParams(params)}` : back(orderPath(ref), params);
+  const str = (k: string, max = 500) => String(form.get(k) ?? "").trim().slice(0, max);
+  let msg: Record<string, string>;
+  try {
+    const order = await getOrder(ref);
+    if (!order) redirect(back("/orders", { error: "Order not found." }));
+    const line = order.items.find((l) => l.id === lineId);
+    if (!line) redirect(backTo({ error: "Service not found on this order." }));
+    const loginUrl = str("loginUrl", 300);
+    if (loginUrl && !/^https?:\/\/\S+$/i.test(loginUrl)) redirect(backTo({ error: "The login page must be a full link starting with https://" }));
+    const renews = str("renewsAt", 10);
+    if (renews && !/^\d{4}-\d{2}-\d{2}$/.test(renews)) redirect(backTo({ error: "Enter the renewal date as a date." }));
+    const statusIn = str("status", 20);
+    const status = (SERVICE_STATUSES as readonly string[]).includes(statusIn) ? (statusIn as (typeof SERVICE_STATUSES)[number]) : "active";
+
+    const secrets = sealDetails({ loginUrl, username: str("username", 200), password: str("password", 300), apiKey: str("apiKey", 1000), notes: str("notes", 4000) });
+    const services = { ...(order.services ?? {}) };
+    services[lineId] = {
+      ...(secrets ? { secrets } : {}),
+      status,
+      ...(renews ? { renewsAt: new Date(`${renews}T12:00:00Z`).toISOString() } : {}),
+      ...(str("message", 1000) ? { message: str("message", 1000) } : {}),
+      updatedAt: new Date().toISOString(),
+      by: admin,
+    };
+    const access = { ...(order.access ?? {}) };
+    delete access[lineId]; // superseded by the structured details
+    await updateOrder(ref, { services, access });
+    await logAdmin(admin, "service_updated", ref, { invoice: order.invoiceNumber, name: line.name, status, renews: renews || undefined, hasLogin: Boolean(secrets) });
+
+    if (form.get("notify") === "on") {
+      const base = await siteUrl();
+      await sendEmail({
+        to: order.customer.email,
+        subject: `Your ${line.name} dashboard has been updated`,
+        heading: `${line.name}${line.subtitle ? ` (${line.subtitle})` : ""}`,
+        paragraphs: [
+          `Hello ${order.customer.name.split(" ")[0] || "there"}, we've updated your ${line.name} dashboard${secrets ? " with your login details" : ""}.`,
+          "For your security, login details are never sent by email. Sign in with this email address to view them.",
+        ],
+        cta: { label: `Open ${line.name} dashboard`, url: `${base}/account/services/${encodeURIComponent(order.ref)}/${encodeURIComponent(line.id)}` },
+      });
+    }
+    msg = { notice: `Saved${secrets && sealAccess("x").encrypted ? " (login details encrypted)" : ""}.${form.get("notify") === "on" ? ` ${order.customer.email} was emailed to check their dashboard.` : ""}` };
+  } catch (e) {
+    unstable_rethrow(e);
+    msg = { error: errText(e) };
+  }
+  redirect(backTo(msg));
 }

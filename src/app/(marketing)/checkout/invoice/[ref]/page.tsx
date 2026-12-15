@@ -8,6 +8,7 @@ import { gatewayName, money } from "@/lib/payfx/catalog";
 import { logoSvg } from "@/lib/payfx/icons";
 import { site } from "@/lib/site";
 import { PrintButton } from "./print-button";
+import { InlinePayButton } from "@/components/payfx/inline-pay-button";
 import { documentNumber } from "@/lib/payfx/pdf";
 import { FileText, Receipt } from "lucide-react";
 
@@ -16,8 +17,8 @@ export const dynamic = "force-dynamic";
 
 const dateStr = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" }) : "-");
 
-export default async function PayfxInvoicePage({ params }: { params: Promise<{ ref: string }> }) {
-  const { ref } = await params;
+export default async function PayfxInvoicePage({ params, searchParams }: { params: Promise<{ ref: string }>; searchParams: Promise<{ paid?: string }> }) {
+  const [{ ref }, sp] = await Promise.all([params, searchParams]);
   let order = await getOrder(ref).catch(() => null);
   if (!order) notFound();
   // If the customer paid but the redirect was missed, confirm now.
@@ -30,13 +31,23 @@ export default async function PayfxInvoicePage({ params }: { params: Promise<{ r
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link href="/checkout" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900 dark:hover:text-white"><ArrowLeft className="h-4 w-4" /> Checkout</Link>
         <div className="flex flex-wrap gap-2">
-          {!paid && <a href={`/checkout/pay/${order.ref}`} className="btn btn-dark btn-sm">Pay now</a>}
+          {!paid && <InlinePayButton orderRef={order.ref} className="btn btn-dark btn-sm">Pay now</InlinePayButton>}
           <PrintButton />
           <a href={`/checkout/invoice/${order.ref}/pdf?doc=invoice`} className="btn btn-outline btn-sm"><Download className="h-4 w-4" /> Invoice PDF</a>
           {paid && <a href={`/checkout/invoice/${order.ref}/pdf?doc=receipt`} className="btn btn-outline btn-sm"><Download className="h-4 w-4" /> Receipt PDF</a>}
         </div>
       </div>
 
+      {paid && sp.paid && (
+        <div className="mb-5 flex items-start gap-3 rounded-2xl bg-emerald-50 p-4 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200 print:hidden">
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
+          <div>
+            <p className="font-semibold">Payment successful. Thank you, {order.customer.name.split(" ")[0]}!</p>
+            <p className="mt-0.5 text-sm">Your receipt{order.items.length > 1 ? "s have" : " has"} been generated and emailed to {order.customer.email}. Download {order.items.length > 1 ? "them" : "it"} below{order.items.length > 1 ? ": one for each service, with that service's logo" : ""}.</p>
+            <a href="#docs-heading" className="mt-2 inline-block text-sm font-semibold underline">Go to my receipt{order.items.length > 1 ? "s" : ""}</a>
+          </div>
+        </div>
+      )}
       {!paid && (
         <p className="mb-5 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200 print:hidden">
           <Clock className="mt-0.5 h-4 w-4 shrink-0" /> Payment has not been confirmed for this invoice yet. If you have just paid, refresh in a moment.

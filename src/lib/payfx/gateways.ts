@@ -20,6 +20,8 @@ const FLW = () => process.env.PAYFX_FLW_API_BASE || "https://api.flutterwave.com
 const PS = () => process.env.PAYFX_PAYSTACK_API_BASE || "https://api.paystack.co";
 
 const flwSecret = () => envValue("FLUTTERWAVE_SECRET_KEY") || envValue("FLW_SECRET_KEY");
+/** Public key for the on-site (inline) Flutterwave card form. Safe to send to the browser. */
+const flwPublic = () => envValue("FLUTTERWAVE_PUBLIC_KEY") || envValue("FLW_PUBLIC_KEY") || envValue("NEXT_PUBLIC_FLUTTERWAVE_PUBLIC_KEY");
 const psSecret = () => envValue("PAYSTACK_SECRET_KEY");
 
 async function call<T>(url: string, secret: string, init: RequestInit, ok: (json: Record<string, unknown>) => boolean, name: string): Promise<T> {
@@ -36,6 +38,7 @@ async function call<T>(url: string, secret: string, init: RequestInit, ok: (json
 
 const flutterwave = {
   configured: () => Boolean(flwSecret()),
+  publicKey: () => flwPublic(),
   currencies: () => list(envValue("PAYFX_FLW_CURRENCIES"), "NGN,USD"),
   async initialize(order: PayfxOrder, redirectUrl: string, businessName: string) {
     const data = await call<{ link: string }>(`${FLW()}/payments`, flwSecret(), {
@@ -67,7 +70,11 @@ const paystack = {
   configured: () => Boolean(psSecret()),
   currencies: () => list(envValue("PAYFX_PAYSTACK_CURRENCIES"), "NGN"),
   async initialize(order: PayfxOrder, callbackUrl: string) {
-    const data = await call<{ authorization_url: string }>(`${PS()}/transaction/initialize`, psSecret(), {
+    return (await paystack.start(order, callbackUrl)).url;
+  },
+  /** Starts a transaction; the access code opens Paystack's card form on our own page. */
+  async start(order: PayfxOrder, callbackUrl: string) {
+    const data = await call<{ authorization_url: string; access_code: string }>(`${PS()}/transaction/initialize`, psSecret(), {
       method: "POST",
       body: JSON.stringify({
         email: order.customer.email,
@@ -84,7 +91,7 @@ const paystack = {
         },
       }),
     }, (j) => j.status !== false, "Paystack");
-    return data.authorization_url;
+    return { url: data.authorization_url, accessCode: data.access_code };
   },
   async verify(order: PayfxOrder, payRef: string): Promise<Verified> {
     const d = await call<Record<string, unknown>>(`${PS()}/transaction/verify/${encodeURIComponent(payRef)}`, psSecret(), { method: "GET" }, (j) => j.status !== false, "Paystack");

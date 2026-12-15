@@ -6,6 +6,8 @@ import { ArrowLeft, ArrowRight, FileSearch, Loader2, Lock, ShieldCheck } from "l
 import type { CurrencyCode, PayfxItem } from "@/lib/payfx/catalog";
 import type { TransferView } from "@/lib/payfx/transfer-view";
 import { TransferModal } from "@/components/payfx/transfer-modal";
+import { payOnSite, preloadGateway, type InlineSpec } from "@/components/payfx/inline-pay";
+import type { ServiceTheme } from "@/lib/payfx/theme";
 
 type Item = PayfxItem & { logoSvg: string; logoTitle: string };
 type Currencies = Record<CurrencyCode, { code: CurrencyCode; symbol: string; perNgn: number }>;
@@ -21,8 +23,8 @@ const GATEWAY_INFO = {
 } as const;
 
 export function PayfxCheckout({
-  items, single, rate, currencies, gateways, ready, liveRate = null,
-}: { items: Item[]; single: boolean; rate: number; currencies: Currencies; gateways: Gateways; ready: boolean; liveRate?: { refreshSeconds: number } | null }) {
+  items, single, rate, currencies, gateways, ready, liveRate = null, theme = null,
+}: { items: Item[]; single: boolean; rate: number; currencies: Currencies; gateways: Gateways; ready: boolean; liveRate?: { refreshSeconds: number } | null; theme?: ServiceTheme | null }) {
   const router = useRouter();
   // Live rate: re-render from the server every few minutes so prices follow the market.
   useEffect(() => {
@@ -39,6 +41,9 @@ export function PayfxCheckout({
   const [error, setError] = useState<string | null>(null);
   const [errorLink, setErrorLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<"starting" | "form" | "confirming">("starting");
+  // Load the card form's script early so it opens instantly.
+  useEffect(() => { preloadGateway(gateway); }, [gateway]);
   const findRef = useRef<HTMLDialogElement>(null);
   const [findError, setFindError] = useState<string | null>(null);
 
@@ -83,10 +88,19 @@ export function PayfxCheckout({
     };
     if (!body.name.trim() || !/^\S+@\S+\.\S+$/.test(body.email)) { setError("Enter your name and a valid email."); return; }
     if (!gatewayOk(gateway)) { setError("No payment method is available for this currency right now."); return; }
-    setBusy(true);
+    setBusy(true); setStage("starting");
     try {
       const res = await fetch("/api/payfx/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await res.json();
+      if (data.inline) {
+        // Card form opens here, on our page; the customer never leaves the website.
+        const r = await payOnSite(data.inline as InlineSpec, data.checkoutUrl ?? null, setStage);
+        if ("receiptUrl" in r) { window.location.href = r.receiptUrl; return; }
+        if ("redirected" in r) return;
+        if ("message" in r) { setError(r.message); setErrorLink(data.invoiceUrl ?? null); }
+        else { setError("Payment cancelled. Your invoice is saved; you can pay it any time."); setErrorLink(data.invoiceUrl ?? null); }
+        setBusy(false); return;
+      }
       if (data.checkoutUrl) { window.location.href = data.checkoutUrl; return; }
       if (data.transfer) { setTransfer({ view: data.transfer, link: data.linkUrl }); setTransferOpen(true); setBusy(false); return; }
       setError(data.error || "Something went wrong."); setErrorLink(data.invoiceUrl ?? null);
@@ -108,6 +122,7 @@ export function PayfxCheckout({
 
   return (
     <>
+      {theme && single ? <ServiceHero item={items[0]} theme={theme} rate={rate} live={Boolean(liveRate)} onFind={() => findRef.current?.showModal()} /> : (
       <section className="bg-brand-900 py-10 text-white dark:bg-[#06140f] sm:py-14">
         <div className="container">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -131,6 +146,7 @@ export function PayfxCheckout({
           </p>
         </div>
       </section>
+      )}
 
       <section className="container grid gap-8 py-10 lg:grid-cols-[1.6fr_1fr] [&>*]:min-w-0">
         <div>
@@ -149,9 +165,9 @@ export function PayfxCheckout({
             {items.map((i) => {
               const on = selected.includes(i.id);
               return (
-                <li key={i.id} className={`card p-0 transition ${on ? "ring-2 ring-brand-600 dark:ring-lime-400" : ""}`}>
+                <li key={i.id} className={`card p-0 transition ${on ? (theme ? "ring-2" : "ring-2 ring-brand-600 dark:ring-lime-400") : ""}`} style={on && theme ? ({ "--tw-ring-color": theme.primary } as React.CSSProperties) : undefined}>
                   <label className="flex cursor-pointer gap-3 p-4 sm:gap-4 sm:p-5">
-                    <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 rounded text-brand-700" checked={on} disabled={single}
+                    <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 rounded text-brand-700" checked={on} disabled={single} style={theme ? { color: theme.primary } : undefined}
                       onChange={(e) => setSelected((s) => (e.target.checked ? [...s, i.id] : s.filter((x) => x !== i.id)))} />
                     <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-slate-50 text-slate-900 ring-1 ring-slate-200 dark:bg-white dark:ring-0"
                       title={i.logoTitle} dangerouslySetInnerHTML={{ __html: i.logoSvg }} />
@@ -176,6 +192,21 @@ export function PayfxCheckout({
               );
             })}
           </ul>
+          {single && (
+            <ol className="mt-6 grid gap-3 sm:grid-cols-3">
+              {[
+                ["Enter your details", "Name and email, so we can send your receipt."],
+                ["Pay on this page", "A secure card form opens right here. Card, bank transfer or USSD."],
+                [`Get your ${items[0].name} receipt`, "Generated instantly with the service's logo, and emailed to you."],
+              ].map(([t, d], n) => (
+                <li key={t} className="rounded-2xl border border-slate-200 p-4 dark:border-white/10" style={theme ? { backgroundColor: theme.soft, borderColor: `${theme.primary}33` } : undefined}>
+                  <span className="grid h-7 w-7 place-items-center rounded-full text-sm font-bold" style={theme ? { backgroundColor: theme.primary, color: theme.ink } : undefined}>{n + 1}</span>
+                  <p className="mt-2 text-sm font-semibold text-slate-900">{t}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">{d}</p>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
 
         <aside className="lg:sticky lg:top-24 lg:self-start">
@@ -195,7 +226,7 @@ export function PayfxCheckout({
                 const ok = gatewayOk(g);
                 const note = !gateways[g].on ? "Not available yet" : !ok ? `Not available for ${currency} payments` : info.sub;
                 return (
-                  <label key={g} className={`flex items-center gap-3 rounded-2xl border p-3 transition ${!ok ? "cursor-not-allowed opacity-50" : "cursor-pointer"} ${gateway === g && ok ? "border-brand-700 bg-brand-50 dark:border-lime-400 dark:bg-lime-400/10" : "border-slate-200 dark:border-white/10"}`}>
+                  <label key={g} style={theme && gateway === g && ok ? { borderColor: theme.primary, backgroundColor: theme.soft } : undefined} className={`flex items-center gap-3 rounded-2xl border p-3 transition ${!ok ? "cursor-not-allowed opacity-50" : "cursor-pointer"} ${gateway === g && ok ? "border-brand-700 bg-brand-50 dark:border-lime-400 dark:bg-lime-400/10" : "border-slate-200 dark:border-white/10"}`}>
                     <input type="radio" name="gateway" value={g} checked={gateway === g} disabled={!ok} onChange={() => setGateway(g)} className="sr-only" />
                     <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg text-sm font-bold ${info.cls}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -211,7 +242,8 @@ export function PayfxCheckout({
               <legend className="mb-2 font-semibold">Currency</legend>
               <div className="grid grid-cols-2 gap-2">
                 {(Object.values(currencies)).map((c) => (
-                  <label key={c.code} className={`cursor-pointer rounded-full border px-3 py-2 text-center text-sm font-semibold ${currency === c.code ? "border-brand-700 bg-brand-900 text-white dark:border-lime-400 dark:bg-lime-400 dark:text-brand-950" : "border-slate-200 dark:border-white/10"}`}>
+                  <label key={c.code} className={`cursor-pointer rounded-full border px-3 py-2 text-center text-sm font-semibold ${currency === c.code ? "border-brand-700 bg-brand-900 text-white dark:border-lime-400 dark:bg-lime-400 dark:text-brand-950" : "border-slate-200 dark:border-white/10"}`}
+                    style={theme && currency === c.code ? { backgroundColor: theme.primary, borderColor: theme.primary, color: theme.ink } : undefined}>
                     <input type="radio" name="currency" value={c.code} checked={currency === c.code} className="sr-only"
                       onChange={() => { setCurrency(c.code); try { localStorage.setItem("payfx-currency", c.code); } catch {} }} />
                     {c.symbol} {c.code}
@@ -220,10 +252,10 @@ export function PayfxCheckout({
               </div>
             </fieldset>
 
-            <div className="rounded-2xl bg-brand-900 p-4 text-white dark:bg-brand-950 dark:ring-1 dark:ring-white/10">
+            <div className="rounded-2xl bg-brand-900 p-4 text-white dark:bg-brand-950 dark:ring-1 dark:ring-white/10" style={theme ? { backgroundColor: theme.deep, color: theme.deepInk } : undefined}>
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-white/70">Total</span>
-                <strong className="text-2xl tabular-nums text-lime-400">{money(total)}</strong>
+                <strong className="text-2xl tabular-nums text-lime-400" style={theme ? { color: theme.deepInk } : undefined}>{money(total)}</strong>
               </div>
               {total > 0 && (
                 <p className="mt-1 text-right text-xs text-white/60">
@@ -238,9 +270,10 @@ export function PayfxCheckout({
                 {error} {errorLink && <Link href={errorLink} className="font-semibold underline">View invoice</Link>}
               </p>
             )}
-            <button type="submit" className="btn btn-dark btn-lg w-full" disabled={busy || !selected.length || !ready}>
+            <button type="submit" className="btn btn-dark btn-lg w-full" disabled={busy || !selected.length || !ready}
+              style={theme ? { backgroundColor: theme.primary, color: theme.ink } : undefined}>
               {busy
-                ? <><Loader2 className="h-4 w-4 animate-spin" /> {gateway === "transfer" ? "Preparing your invoice…" : "Redirecting to payment…"}</>
+                ? <><Loader2 className="h-4 w-4 animate-spin" /> {gateway === "transfer" ? "Preparing your invoice…" : stage === "confirming" ? "Confirming your payment…" : stage === "form" ? "Complete payment in the card form…" : "Opening secure card form…"}</>
                 : <><Lock className="h-4 w-4" /> {gateway === "transfer" ? `Pay ${total > 0 ? money(total) : ""} by bank transfer` : `Pay ${total > 0 ? money(total) : "now"}`}</>}
             </button>
             {transfer && !transferOpen && (
@@ -252,7 +285,7 @@ export function PayfxCheckout({
             )}
             <p className="flex items-start gap-2 text-xs text-slate-500">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-              You get an invoice listing every item, and a receipt for each service once the payment is confirmed. Card details are handled by our payment partner, never by us.
+              You pay right here: the card form opens on this page. You get an invoice, and a receipt for each service with that service&apos;s logo the moment the payment is confirmed. Card details go straight to our payment partner, never to us.
             </p>
           </form>
           {transfer && <TransferModal view={transfer.view} open={transferOpen} onClose={() => setTransferOpen(false)} />}
@@ -272,5 +305,39 @@ export function PayfxCheckout({
         </form>
       </dialog>
     </>
+  );
+}
+
+/** Header for a single service's pay page, in that service's own colours. */
+function ServiceHero({ item, theme, rate, live, onFind }: { item: Item; theme: ServiceTheme; rate: number; live: boolean; onFind: () => void }) {
+  return (
+    <section className="relative overflow-hidden py-10 sm:py-14" style={{ background: `linear-gradient(135deg, ${theme.deep} 0%, ${theme.deep} 45%, ${theme.primary} 140%)`, color: theme.deepInk }}>
+      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full opacity-25 blur-3xl" style={{ backgroundColor: theme.primary }} />
+      <div className="container relative">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link href="/checkout" className="inline-flex items-center gap-1 text-sm opacity-75 hover:opacity-100"><ArrowLeft className="h-4 w-4" /> All services</Link>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={onFind} className="btn btn-sm border border-white/30 bg-white/10 hover:bg-white/20" style={{ color: theme.deepInk }}><FileSearch className="h-4 w-4" /> Find my invoice</button>
+            <Link href="/account" className="btn btn-sm border border-white/30 bg-white/10 hover:bg-white/20" style={{ color: theme.deepInk }}>My services</Link>
+          </div>
+        </div>
+        <div className="mt-7 flex flex-col gap-5 sm:flex-row sm:items-center">
+          <span className="grid h-20 w-20 shrink-0 place-items-center rounded-3xl bg-white shadow-lg ring-4" style={{ ["--tw-ring-color" as string]: `${theme.primary}55` }}
+            title={item.logoTitle} dangerouslySetInnerHTML={{ __html: item.logoSvg.replace(/width="24" height="24"/, 'width="44" height="44"') }} />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold uppercase tracking-wider opacity-80">{item.subtitle ?? item.logoTitle}</p>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">Pay for {item.name}</h1>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+              <span className="rounded-full px-3 py-1" style={{ backgroundColor: theme.primary, color: theme.ink }}>{item.period}</span>
+              <span className="rounded-full bg-white/10 px-3 py-1 ring-1 ring-white/20">
+                {live ? "Live rate · " : ""}US$1 = ₦{rate.toLocaleString("en-US")}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 ring-1 ring-white/20"><Lock className="h-3 w-3" /> Pay on this page</span>
+            </div>
+          </div>
+        </div>
+        <p className="mt-5 max-w-2xl opacity-80">{item.purpose}</p>
+      </div>
+    </section>
   );
 }

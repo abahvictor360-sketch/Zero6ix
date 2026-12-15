@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { CURRENCIES, convert, gatewayName, round2, type CurrencyCode } from "@/lib/payfx/catalog";
 import { getProductsById } from "@/lib/payfx/products";
 import { GATEWAYS, gatewayStatus, type GatewayId } from "@/lib/payfx/gateways";
+import { cardSpec } from "@/lib/payfx/inline";
 import { createOrder, newOrderRef, storeConfigured } from "@/lib/payfx/store";
 import { siteBase } from "@/lib/payfx/orders";
 import { getUsdRate } from "@/lib/payfx/settings";
 import { getBankSettings, transferAvailable } from "@/lib/payfx/transfer";
 import { toTransferView } from "@/lib/payfx/transfer-view";
-import { site } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -91,11 +91,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ transfer: toTransferView(order, bank), invoiceUrl, linkUrl: `/checkout/link/${order.ref}?pay=transfer` });
   }
   try {
-    const callback = `${siteBase(request)}/checkout/callback/${order.payRef}`;
-    const url = order.gateway === "paystack"
-      ? await GATEWAYS.paystack.initialize(order, callback)
-      : await GATEWAYS.flutterwave.initialize(order, callback, site.name);
-    return NextResponse.json({ checkoutUrl: url, invoiceUrl });
+    // The card form opens on our own page (gateway pop-up); the hosted page is only a fallback.
+    const r = await cardSpec(order, siteBase(request));
+    return NextResponse.json(r.kind === "card" ? { inline: r.inline, checkoutUrl: r.hostedUrl, invoiceUrl } : { invoiceUrl });
   } catch (e) {
     console.error("[payfx] gateway init failed", e);
     return NextResponse.json({ error: "Could not reach the payment gateway. Please try again.", invoiceUrl }, { status: 502 });

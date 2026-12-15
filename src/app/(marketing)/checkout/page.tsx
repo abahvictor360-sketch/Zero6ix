@@ -9,6 +9,7 @@ import { LOGOS, logoSvg } from "@/lib/payfx/icons";
 import { gatewayStatus } from "@/lib/payfx/gateways";
 import { storeConfigured } from "@/lib/payfx/store";
 import { PayfxCheckout } from "./payfx-checkout";
+import { serviceTheme } from "@/lib/payfx/theme";
 
 // Private payment page: not in the menu, sitemap or search results.
 export const metadata: Metadata = {
@@ -53,6 +54,7 @@ export default async function PayfxPage({ searchParams }: { searchParams: Promis
         transfer: { on: transferAvailable(bank), currencies: ["NGN"] },
       }}
       ready={storeConfigured()}
+      theme={single ? serviceTheme(single.logo) : null}
     />
   );
 }

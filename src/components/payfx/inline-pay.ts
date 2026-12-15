@@ -59,7 +59,7 @@ export async function openCardForm(spec: Spec): Promise<InlineOutcome> {
           tx_ref: spec.payRef,
           amount: spec.amount,
           currency: spec.currency,
-          payment_options: "card, banktransfer, ussd",
+          payment_options: "card",
           customer: spec.customer,
           customizations: { title: spec.title, description: spec.description },
           callback: (d: { status?: string; transaction_id?: number | string }) => {

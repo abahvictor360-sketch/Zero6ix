@@ -56,6 +56,9 @@ export async function getBankSettings(): Promise<BankSettings> {
 }
 
 /** Transfer is offered when it's switched on and receipts can be stored. */
+/** Direct bank transfer is hidden from customers for now (card payment only). Set to true to offer it again. */
+export const TRANSFER_OFFERED = false;
+
 export const transferAvailable = (b: BankSettings) => b.enabled && Boolean(base() && key());
 
 async function storage(path: string, init: RequestInit = {}) {

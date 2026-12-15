@@ -10,7 +10,7 @@ import { LOGOS, logoSvg } from "@/lib/payfx/icons";
 import { site } from "@/lib/site";
 import { HowItWorks } from "@/components/payfx/how-it-works";
 import { serviceView } from "@/lib/payfx/service";
-import { getBankSettings, transferAvailable } from "@/lib/payfx/transfer";
+import { getBankSettings, transferAvailable, TRANSFER_OFFERED } from "@/lib/payfx/transfer";
 import { toTransferView } from "@/lib/payfx/transfer-view";
 import { TransferButton } from "@/components/payfx/transfer-modal";
 import { usableGateways } from "@/lib/payfx/gateways";
@@ -36,7 +36,7 @@ export default async function PaymentLinkPage({ params, searchParams }: { params
   const expired = linkExpired(order);
   const total = money(order.total, order.currency);
   const first = order.customer.name.split(" ")[0];
-  const canTransfer = !paid && !expired && order.currency === "NGN" && transferAvailable(bank);
+  const canTransfer = !paid && !expired && order.currency === "NGN" && (TRANSFER_OFFERED || order.gateway === "transfer") && transferAvailable(bank);
   // Every card gateway that's connected and takes this invoice's currency; the invoice's own gateway first.
   const cardGateways = await usableGateways(order.currency);
   const canCard = !paid && !expired && cardGateways.length > 0;

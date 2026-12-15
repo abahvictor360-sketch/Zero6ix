@@ -3,7 +3,7 @@ import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { currenciesFor } from "@/lib/payfx/catalog";
 import { getRateInfo, MARKET_REFRESH_SECONDS } from "@/lib/payfx/settings";
-import { getBankSettings, transferAvailable } from "@/lib/payfx/transfer";
+import { getBankSettings, transferAvailable, TRANSFER_OFFERED } from "@/lib/payfx/transfer";
 import { getProducts } from "@/lib/payfx/products";
 import { LOGOS, logoSvg } from "@/lib/payfx/icons";
 import { gatewayStatus } from "@/lib/payfx/gateways";
@@ -67,7 +67,7 @@ export default async function PayfxPage({ searchParams }: { searchParams: Promis
       gateways={{
         flutterwave: { on: gw.flutterwave.on, currencies: gw.flutterwave.currencies },
         paystack: { on: gw.paystack.on, currencies: gw.paystack.currencies },
-        transfer: { on: transferAvailable(bank), currencies: ["NGN"] },
+        transfer: { on: TRANSFER_OFFERED && transferAvailable(bank), currencies: ["NGN"] },
       }}
       ready={storeConfigured()}
       theme={single ? serviceTheme(single.logo) : null}

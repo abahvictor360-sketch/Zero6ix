@@ -17,7 +17,7 @@ type Gateways = Record<GatewayKey, { on: boolean; currencies: string[] }>;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const GATEWAY_INFO = {
-  flutterwave: { name: "Flutterwave", sub: "Card, bank transfer, USSD", mark: "F", cls: "bg-[#F5A623] text-white", logo: undefined as string | undefined },
+  flutterwave: { name: "Debit or credit card", sub: "Visa, Mastercard, Verve", mark: "▭", cls: "bg-slate-900 text-white", logo: undefined as string | undefined },
   paystack: { name: "Paystack", sub: "Card, bank, transfer, USSD", mark: "P", cls: "bg-white ring-1 ring-slate-200", logo: "/logos/paystack.svg" },
   transfer: { name: "Direct bank transfer", sub: "Pay into our Fidelity Bank account, then upload your receipt", mark: "₦", cls: "bg-brand-900 text-lime-400", logo: undefined as string | undefined },
 } as const;

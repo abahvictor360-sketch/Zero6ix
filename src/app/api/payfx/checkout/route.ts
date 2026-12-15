@@ -6,7 +6,7 @@ import { cardSpec } from "@/lib/payfx/inline";
 import { createOrder, newOrderRef, storeConfigured } from "@/lib/payfx/store";
 import { siteBase } from "@/lib/payfx/orders";
 import { getUsdRate } from "@/lib/payfx/settings";
-import { getBankSettings, transferAvailable } from "@/lib/payfx/transfer";
+import { getBankSettings, transferAvailable, TRANSFER_OFFERED } from "@/lib/payfx/transfer";
 import { toTransferView } from "@/lib/payfx/transfer-view";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   if (!name || !/^\S+@\S+\.\S+$/.test(email)) return NextResponse.json({ error: "Enter your name and a valid email." }, { status: 400 });
   const bank = await getBankSettings();
   if (gateway === "transfer") {
-    if (!transferAvailable(bank)) return NextResponse.json({ error: "Bank transfer is not available right now. Please choose another payment method." }, { status: 400 });
+    if (!TRANSFER_OFFERED || !transferAvailable(bank)) return NextResponse.json({ error: "Bank transfer is not available right now. Please choose another payment method." }, { status: 400 });
     if (currency !== "NGN") return NextResponse.json({ error: "Bank transfer is in Naira only. Switch the currency to NGN." }, { status: 400 });
   } else {
     if (!(gateway in GATEWAYS)) return NextResponse.json({ error: "Choose a payment method." }, { status: 400 });

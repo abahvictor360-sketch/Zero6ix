@@ -6,7 +6,7 @@ import { getRateInfo, MARKET_REFRESH_SECONDS } from "@/lib/payfx/settings";
 import { getBankSettings, transferAvailable, TRANSFER_OFFERED } from "@/lib/payfx/transfer";
 import { getProducts } from "@/lib/payfx/products";
 import { LOGOS, logoSvg } from "@/lib/payfx/icons";
-import { gatewayStatus } from "@/lib/payfx/gateways";
+import { GATEWAYS, gatewayStatus } from "@/lib/payfx/gateways";
 import { storeConfigured } from "@/lib/payfx/store";
 import { PayfxCheckout } from "./payfx-checkout";
 import { serviceTheme } from "@/lib/payfx/theme";
@@ -65,6 +65,7 @@ export default async function PayfxPage({ searchParams }: { searchParams: Promis
       liveRate={rateInfo.mode === "live" && !rateInfo.fallback ? { refreshSeconds: MARKET_REFRESH_SECONDS } : null}
       currencies={currenciesFor(usdRate)}
       gateways={{
+        stripe: { on: gw.stripe.on, currencies: gw.stripe.currencies, publishableKey: gw.stripe.on ? GATEWAYS.stripe.publishableKey() : undefined },
         flutterwave: { on: gw.flutterwave.on, currencies: gw.flutterwave.currencies },
         paystack: { on: gw.paystack.on, currencies: gw.paystack.currencies },
         transfer: { on: TRANSFER_OFFERED && transferAvailable(bank), currencies: ["NGN"] },

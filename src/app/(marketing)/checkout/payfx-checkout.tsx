@@ -8,15 +8,18 @@ import type { TransferView } from "@/lib/payfx/transfer-view";
 import { TransferModal } from "@/components/payfx/transfer-modal";
 import { payOnSite, preloadGateway, type InlineSpec } from "@/components/payfx/inline-pay";
 import type { ServiceTheme } from "@/lib/payfx/theme";
+import { StripeCardFields, type CardFieldsHandle, type StripeSpec } from "@/components/payfx/stripe-card";
 
 type Item = PayfxItem & { logoSvg: string; logoTitle: string };
 type Currencies = Record<CurrencyCode, { code: CurrencyCode; symbol: string; perNgn: number }>;
-type GatewayKey = "paystack" | "flutterwave" | "transfer";
-type Gateways = Record<GatewayKey, { on: boolean; currencies: string[] }>;
+type GatewayKey = "stripe" | "paystack" | "flutterwave" | "transfer";
+type Gateways = Record<GatewayKey, { on: boolean; currencies: string[]; publishableKey?: string }>;
+const ORDER: GatewayKey[] = ["stripe", "flutterwave", "paystack", "transfer"];
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const GATEWAY_INFO = {
+  stripe: { name: "Debit or credit card", sub: "Visa, Mastercard, Amex: pay right here", mark: "▭", cls: "bg-slate-900 text-white", logo: undefined as string | undefined },
   flutterwave: { name: "Debit or credit card", sub: "Visa, Mastercard, Verve", mark: "▭", cls: "bg-slate-900 text-white", logo: undefined as string | undefined },
   paystack: { name: "Paystack", sub: "Card, bank, transfer, USSD", mark: "P", cls: "bg-white ring-1 ring-slate-200", logo: "/logos/paystack.svg" },
   transfer: { name: "Direct bank transfer", sub: "Pay into our Fidelity Bank account, then upload your receipt", mark: "₦", cls: "bg-brand-900 text-lime-400", logo: undefined as string | undefined },
@@ -35,7 +38,8 @@ export function PayfxCheckout({
   const [selected, setSelected] = useState<string[]>(() => items.filter((i) => single || !i.test).map((i) => i.id));
   const [currency, setCurrency] = useState<CurrencyCode>("NGN");
   // Default: the first payment method that's switched on (Flutterwave, then Paystack, then bank transfer).
-  const [gateway, setGateway] = useState<GatewayKey>(() => (["flutterwave", "paystack", "transfer"] as GatewayKey[]).find((g) => gateways[g].on) ?? "flutterwave");
+  const [gateway, setGateway] = useState<GatewayKey>(() => ORDER.find((g) => gateways[g].on && gateways[g].currencies.includes("NGN")) ?? ORDER.find((g) => gateways[g].on) ?? "flutterwave");
+  const cardRef = useRef<CardFieldsHandle>(null);
   const [transfer, setTransfer] = useState<{ view: TransferView; link: string } | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,11 +59,13 @@ export function PayfxCheckout({
   const money = (n: number, cur: CurrencyCode = currency) =>
     `${currencies[cur].symbol}${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-  const gatewayOk = (g: keyof Gateways) => gateways[g].on && gateways[g].currencies.includes(currency);
+  const takes = (g: keyof Gateways) => gateways[g].on && gateways[g].currencies.includes(currency);
+  // When Stripe's on-page card form can take this currency, it is the only card option shown.
+  const gatewayOk = (g: keyof Gateways) => takes(g) && !(takes("stripe") && (g === "flutterwave" || g === "paystack"));
   // Keep a usable gateway selected when the currency changes.
   useEffect(() => {
     if (!gatewayOk(gateway)) {
-      const other = (["flutterwave", "paystack", "transfer"] as GatewayKey[]).find((g) => gatewayOk(g));
+      const other = ORDER.find((g) => gatewayOk(g));
       if (other) setGateway(other);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -89,9 +95,20 @@ export function PayfxCheckout({
     if (!body.name.trim() || !/^\S+@\S+\.\S+$/.test(body.email)) { setError("Enter your name and a valid email."); return; }
     if (!gatewayOk(gateway)) { setError("No payment method is available for this currency right now."); return; }
     setBusy(true); setStage("starting");
+    // Stripe: check the card fields before creating the invoice.
+    if (gateway === "stripe") {
+      const bad = await cardRef.current?.validate();
+      if (bad !== null && bad !== undefined) { setError(bad); setBusy(false); return; }
+    }
     try {
       const res = await fetch("/api/payfx/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await res.json();
+      if (data.inline?.gateway === "stripe") {
+        setStage("confirming");
+        const r = await cardRef.current!.pay({ ...(data.inline as StripeSpec), name: body.name, email: body.email });
+        if ("receiptUrl" in r) { window.location.href = r.receiptUrl; return; }
+        setError(r.message); setErrorLink(data.invoiceUrl ?? null); setBusy(false); return;
+      }
       if (data.inline) {
         // Card form opens here, on our page; the customer never leaves the website.
         const r = await payOnSite(data.inline as InlineSpec, data.checkoutUrl ?? null, setStage);
@@ -180,7 +197,7 @@ export function PayfxCheckout({
 
             <fieldset className="space-y-2">
               <legend className="mb-2 font-semibold">Payment method</legend>
-              {(Object.keys(GATEWAY_INFO) as (keyof typeof GATEWAY_INFO)[]).filter((g) => gateways[g].on).map((g) => {
+              {(Object.keys(GATEWAY_INFO) as (keyof typeof GATEWAY_INFO)[]).filter((g) => gateways[g].on && (gatewayOk(g) || !(takes("stripe") && (g === "flutterwave" || g === "paystack")))).map((g) => {
                 const info = GATEWAY_INFO[g];
                 const ok = gatewayOk(g);
                 const note = !gateways[g].on ? "Not available yet" : !ok ? `Not available for ${currency} payments` : info.sub;
@@ -196,6 +213,12 @@ export function PayfxCheckout({
                 );
               })}
             </fieldset>
+
+            {gateway === "stripe" && gatewayOk("stripe") && gateways.stripe.publishableKey && (
+              <StripeCardFields ref={cardRef} publishableKey={gateways.stripe.publishableKey}
+                amount={Math.round(total * 100)} currency={currency.toLowerCase()}
+                theme={theme ? { primary: theme.primary } : null} />
+            )}
 
             <fieldset>
               <legend className="mb-2 font-semibold">Currency</legend>
@@ -232,7 +255,7 @@ export function PayfxCheckout({
             <button type="submit" className="btn btn-dark btn-lg w-full" disabled={busy || !selected.length || !ready}
               style={theme ? { backgroundColor: theme.primary, color: theme.ink } : undefined}>
               {busy
-                ? <><Loader2 className="h-4 w-4 animate-spin" /> {gateway === "transfer" ? "Preparing your invoice…" : stage === "confirming" ? "Confirming your payment…" : stage === "form" ? "Complete payment in the card form…" : "Opening secure card form…"}</>
+                ? <><Loader2 className="h-4 w-4 animate-spin" /> {gateway === "transfer" ? "Preparing your invoice…" : stage === "confirming" ? (gateway === "stripe" ? "Processing payment…" : "Confirming your payment…") : stage === "form" ? "Complete payment in the card form…" : "Opening secure card form…"}</>
                 : <><Lock className="h-4 w-4" /> {gateway === "transfer" ? `Pay ${total > 0 ? money(total) : ""} by bank transfer` : `Pay ${total > 0 ? money(total) : "now"}`}</>}
             </button>
             {transfer && !transferOpen && (
@@ -244,7 +267,7 @@ export function PayfxCheckout({
             )}
             <p className="flex items-start gap-2 text-xs text-slate-500">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-              You pay right here: the card form opens on this page. You get an invoice, and a receipt for each service with that service&apos;s logo the moment the payment is confirmed. Card details go straight to our payment partner, never to us.
+              You pay right here on this page. You get an invoice, and a receipt for each service with that service&apos;s logo the moment the payment is confirmed. Card details go straight to our payment partner, never to us.
             </p>
           </form>
           {transfer && <TransferModal view={transfer.view} open={transferOpen} onClose={() => setTransferOpen(false)} />}

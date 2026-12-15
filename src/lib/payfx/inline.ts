@@ -1,5 +1,5 @@
 import "server-only";
-import { GATEWAYS, usableGateways, type GatewayId } from "./gateways";
+import { GATEWAYS, minorUnits, usableGateways, type GatewayId } from "./gateways";
 import { linkExpired, updateOrder, type PayfxOrder } from "./store";
 import { confirmPayment } from "./orders";
 import { site } from "@/lib/site";
@@ -11,6 +11,7 @@ import { site } from "@/lib/site";
  * touch our server, which keeps us out of PCI card-data scope.
  */
 export type InlineSpec =
+  | { gateway: "stripe"; publishableKey: string; clientSecret: string; payRef: string; ref: string; amount: number; currency: string; email: string; name: string }
   | { gateway: "paystack"; accessCode: string; payRef: string; ref: string }
   | {
       gateway: "flutterwave"; publicKey: string; payRef: string; ref: string;
@@ -36,9 +37,10 @@ export async function startCardPayment(order: PayfxOrder, via: string | null, ba
   if (order.status === "paid") return { kind: "paid" };
 
   const usable = await usableGateways(order.currency);
-  const wanted = via === "paystack" || via === "flutterwave" ? via : order.gateway;
+  const isCard = (v: string | null): v is GatewayId => v === "stripe" || v === "paystack" || v === "flutterwave";
+  const wanted = isCard(via) ? via : order.gateway;
   const next: GatewayId | "transfer" | null = wanted !== "transfer" && usable.includes(wanted)
-    ? wanted : order.gateway === "transfer" && via !== "paystack" && via !== "flutterwave" ? "transfer" : (usable[0] ?? null);
+    ? wanted : order.gateway === "transfer" && !isCard(via) ? "transfer" : (usable[0] ?? null);
   if (!next) return { kind: "unavailable" };
   if (next === "transfer") return { kind: "transfer" };
 
@@ -50,6 +52,19 @@ export async function startCardPayment(order: PayfxOrder, via: string | null, ba
 /** Inline spec (and hosted fallback) for an order whose gateway and payRef are already set. */
 export async function cardSpec(order: PayfxOrder, base: string): Promise<StartResult> {
   const callback = `${base}/checkout/callback/${order.payRef}`;
+  if (order.gateway === "stripe") {
+    // Card fields are part of our page; there is no hosted page to fall back to.
+    const pi = await GATEWAYS.stripe.createIntent(order, site.name);
+    await updateOrder(order.ref, { stripeIntent: pi.id });
+    return {
+      kind: "card", hostedUrl: null,
+      inline: {
+        gateway: "stripe", publishableKey: GATEWAYS.stripe.publishableKey(), clientSecret: pi.clientSecret,
+        payRef: order.payRef, ref: order.ref, amount: minorUnits(order.total), currency: order.currency.toLowerCase(),
+        email: order.customer.email, name: order.customer.name,
+      },
+    };
+  }
   if (order.gateway === "paystack") {
     const { url, accessCode } = await GATEWAYS.paystack.start(order, callback);
     return { kind: "card", hostedUrl: url, inline: accessCode ? { gateway: "paystack", accessCode, payRef: order.payRef, ref: order.ref } : null };

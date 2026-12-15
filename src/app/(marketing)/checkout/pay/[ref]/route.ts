@@ -25,12 +25,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ ref:
     if (order.status === "paid") return NextResponse.redirect(invoice);
     // Use the gateway the customer picked, or move off a gateway that has been switched off.
     const usable = await usableGateways(order.currency);
-    const wanted = via === "paystack" || via === "flutterwave" ? via : order.gateway;
+    const wanted = via === "stripe" || via === "paystack" || via === "flutterwave" ? via : order.gateway;
     const next = wanted !== "transfer" && usable.includes(wanted) ? wanted : order.gateway === "transfer" ? "transfer" : (usable[0] ?? null);
     if (!next) return NextResponse.redirect(`${base}/checkout/link/${order.ref}${order.currency === "NGN" ? "?pay=transfer" : ""}`);
     if (next !== order.gateway) order = (await updateOrder(order.ref, { gateway: next })) ?? order;
     // Bank transfer orders: show the account details and receipt upload.
     if (order.gateway === "transfer") return NextResponse.redirect(`${base}/checkout/link/${order.ref}?pay=transfer`);
+    // Stripe's card form lives on the payment page itself.
+    if (order.gateway === "stripe") return NextResponse.redirect(`${base}/checkout/link/${order.ref}`);
     const attempts = (order.attempts ?? 0) + 1;
     order = (await updateOrder(order.ref, { attempts, payRef: `${order.ref}-R${attempts}` }))!;
     const callback = `${base}/checkout/callback/${order.payRef}`; // returns to the invoice or payment-link page

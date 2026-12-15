@@ -31,7 +31,7 @@ export default async function PayfxInvoicePage({ params, searchParams }: { param
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link href="/checkout" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900 dark:hover:text-white"><ArrowLeft className="h-4 w-4" /> Checkout</Link>
         <div className="flex flex-wrap gap-2">
-          {!paid && <InlinePayButton orderRef={order.ref} className="btn btn-dark btn-sm">Pay now</InlinePayButton>}
+          {!paid && <InlinePayButton orderRef={order.ref} totalLabel={money(order.total, order.currency)} className="btn btn-dark btn-sm">Pay now</InlinePayButton>}
           <PrintButton />
           <a href={`/checkout/invoice/${order.ref}/pdf?doc=invoice`} className="btn btn-outline btn-sm"><Download className="h-4 w-4" /> Invoice PDF</a>
           {paid && <a href={`/checkout/invoice/${order.ref}/pdf?doc=receipt`} className="btn btn-outline btn-sm"><Download className="h-4 w-4" /> Receipt PDF</a>}

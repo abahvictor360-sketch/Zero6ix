@@ -48,7 +48,9 @@ export interface PayfxOrder {
   ref: string;
   invoiceNumber: string;
   status: "pending" | "paid";
-  gateway: "flutterwave" | "paystack" | "transfer";
+  gateway: "stripe" | "flutterwave" | "paystack" | "transfer";
+  /** Stripe PaymentIntent for the current attempt. */
+  stripeIntent?: string;
   payRef: string;
   attempts?: number;
   customer: { name: string; email: string; phone: string; company: string };

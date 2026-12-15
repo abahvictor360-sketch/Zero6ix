@@ -232,7 +232,7 @@ export async function renderPayfxDocument(order: PayfxOrder, opts: { kind: DocKi
   // ---------------- Footer ----------------
   page.drawLine({ start: { x: M, y: 70 }, end: { x: W - M, y: 70 }, thickness: 0.5, color: GREY });
   t(`${site.name}, a service of ${site.company}${site.rcNumber ? ` (${site.rcNumber})` : ""}. ${site.address}`, M, 56, 7.5, { c: GREY });
-  t(`${site.email} | ${site.phone} | Payments processed by Flutterwave or Paystack; card details are never stored by us.`, M, 44, 7.5, { c: GREY });
+  t(`${site.email} | ${site.phone} | Card payments are processed by our payment partner; card details are never stored by us.`, M, 44, 7.5, { c: GREY });
   if (brandItem) t(`${LOGOS[brandItem.logo].title} name and logo identify the product paid for; this document is issued by ${site.name}, not by ${LOGOS[brandItem.logo].title}.`, M, 32, 6.5, { c: GREY });
 
   const brandSlug = brandItem ? `-${brandItem.id}` : "";

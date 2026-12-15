@@ -176,6 +176,9 @@ All variables are documented in [`.env.example`](.env.example). Business setting
 |---|---|---|
 | Secret key | `PAYSTACK_SECRET_KEY` | `FLUTTERWAVE_SECRET_KEY` |
 | On-site card form (checkout) | automatic | `FLUTTERWAVE_PUBLIC_KEY` |
+
+**Stripe (card fields on our own page).** Set `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` in Vercel and redeploy: Stripe switches on, becomes the default card payment, and replaces the Flutterwave option for currencies it takes (`PAYFX_STRIPE_CURRENCIES`, default `USD,NGN`). Card number, expiry and CVC are typed into Stripe's secure fields embedded in the checkout form (Payment Element), so card data never reaches our server. Optional webhook: `https://<domain>/api/payfx/stripe/webhook` for `payment_intent.succeeded`, secret in `STRIPE_WEBHOOK_SECRET`. Admin › Settings can switch it off.
+
 | Webhook URL | `https://<domain>/api/webhooks/paystack` | `https://<domain>/api/webhooks/flutterwave` |
 | Webhook auth | HMAC-SHA512 of body with secret key (automatic) | Set a **Secret hash** in the dashboard and the same value in `FLUTTERWAVE_WEBHOOK_HASH` |
 | Callback | set automatically per transaction (`/pay/<token>/callback`) | same |

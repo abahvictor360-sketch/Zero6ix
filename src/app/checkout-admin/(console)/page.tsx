@@ -55,7 +55,8 @@ export default async function AdminOverview() {
   const setup = [
     { ok: adminStoreConfigured(), label: "Database key added in Vercel (PAYFX_SUPABASE_SERVICE_ROLE_KEY)" },
     { ok: tablesReady && products !== null, label: "Admin tables created (run supabase/leadloop/checkout_admin.sql)" },
-    { ok: gw.flutterwave.configured, label: "Flutterwave key added (FLUTTERWAVE_SECRET_KEY): the default card payment" },
+    { ok: gw.stripe.configured, label: "Stripe keys added (STRIPE_SECRET_KEY + STRIPE_PUBLISHABLE_KEY): card form on your own page, the default card payment" },
+    { ok: gw.flutterwave.configured, label: "Flutterwave key added (FLUTTERWAVE_SECRET_KEY): card payment when Stripe is off or can't take the currency" },
     { ok: Boolean(envValue("RESEND_API_KEY")), label: "Email sending (Resend) connected" },
   ];
   const setupDone = setup.filter((s) => s.ok).length;

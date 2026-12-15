@@ -69,9 +69,9 @@ export default async function AdminSettings() {
           <h2 className="font-semibold">Payment gateways</h2>
           <p className="muted mt-1 text-sm">Switch card gateways on or off for new payments. The first one switched on is the default. Keys are set in Vercel.</p>
           <GatewayForm
-            gateways={(["flutterwave", "paystack"] as const).map((g) => ({
-              id: g, name: gatewayName(g), enabled: gw[g].enabled, configured: gw[g].configured, currencies: gw[g].currencies,
-              keyName: g === "paystack" ? "PAYSTACK_SECRET_KEY" : "FLUTTERWAVE_SECRET_KEY",
+            gateways={(["stripe", "flutterwave", "paystack"] as const).map((g) => ({
+              id: g, name: g === "stripe" ? "Stripe (card form on your page)" : gatewayName(g), enabled: gw[g].enabled, configured: gw[g].configured, currencies: gw[g].currencies,
+              keyName: g === "stripe" ? "STRIPE_SECRET_KEY + STRIPE_PUBLISHABLE_KEY" : g === "paystack" ? "PAYSTACK_SECRET_KEY" : "FLUTTERWAVE_SECRET_KEY",
             }))}
           />
           <p className="hint mt-3">Switching a gateway off only stops new payments with it. Payments already made are still checked and confirmed.</p>

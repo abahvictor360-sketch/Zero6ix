@@ -9,7 +9,7 @@ import type { PayfxOrder } from "./store";
  * PAYSTACK_SECRET_KEY. Currencies each account can take: PAYFX_FLW_CURRENCIES
  * (default NGN,USD) and PAYFX_PAYSTACK_CURRENCIES (default NGN).
  */
-export type GatewayId = "flutterwave" | "paystack";
+export type GatewayId = "stripe" | "flutterwave" | "paystack";
 
 interface Verified { paid: boolean; status: string; transactionId: string; channel?: string; paidAt?: string }
 
@@ -18,6 +18,7 @@ const list = (v: string | undefined, d: string) => (v || d).split(",").map((c) =
 // Test-only overrides for the gateway API base URLs.
 const FLW = () => process.env.PAYFX_FLW_API_BASE || "https://api.flutterwave.com/v3";
 const PS = () => process.env.PAYFX_PAYSTACK_API_BASE || "https://api.paystack.co";
+const ST = () => process.env.PAYFX_STRIPE_API_BASE || "https://api.stripe.com/v1";
 
 const flwSecret = () => envValue("FLUTTERWAVE_SECRET_KEY") || envValue("FLW_SECRET_KEY");
 /** Public key for the on-site (inline) Flutterwave card form. Safe to send to the browser. */
@@ -100,21 +101,90 @@ const paystack = {
   },
 };
 
-export const GATEWAYS = { flutterwave, paystack } as const;
+/**
+ * Stripe: card fields embedded in our own page (Stripe Payment Element). Card
+ * details go from the browser straight to Stripe; our server never sees them.
+ * Switches itself on when STRIPE_SECRET_KEY and STRIPE_PUBLISHABLE_KEY are set,
+ * and is then the default. Currencies: PAYFX_STRIPE_CURRENCIES (default USD,NGN).
+ */
+const stSecret = () => envValue("STRIPE_SECRET_KEY");
+const stPublic = () => envValue("STRIPE_PUBLISHABLE_KEY") || envValue("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY");
 
-/** Card gateways in order of preference: the first one switched on is the default. */
-export const CARD_GATEWAYS = ["flutterwave", "paystack"] as const;
+async function stripeCall<T>(path: string, init: { method: "GET" | "POST"; params?: Record<string, string>; idempotencyKey?: string }): Promise<T> {
+  const res = await fetch(`${ST()}${path}`, {
+    method: init.method,
+    cache: "no-store",
+    headers: {
+      Authorization: `Bearer ${stSecret()}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+      ...(init.idempotencyKey ? { "Idempotency-Key": init.idempotencyKey } : {}),
+    },
+    body: init.params ? new URLSearchParams(init.params).toString() : undefined,
+    signal: AbortSignal.timeout(15_000),
+  });
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown> & { error?: { message?: string } };
+  if (!res.ok) throw new Error(`Stripe: ${json.error?.message || res.status}`);
+  return json as T;
+}
 
-/** Which gateways the admin has switched on for NEW payments (Admin > Settings). Flutterwave on, Paystack off by default. */
-export const DEFAULT_SWITCHES: Record<GatewayId, boolean> = { flutterwave: true, paystack: false };
+/** Amount in the smallest unit (kobo, cents). */
+export const minorUnits = (n: number) => Math.round(n * 100);
+
+const stripe = {
+  configured: () => Boolean(stSecret() && stPublic()),
+  publishableKey: () => stPublic(),
+  currencies: () => list(envValue("PAYFX_STRIPE_CURRENCIES"), "USD,NGN"),
+  /** A PaymentIntent for this attempt; the browser confirms it with the card typed into our page. */
+  async createIntent(order: PayfxOrder, businessName: string) {
+    const items = order.items.map((l) => l.name + (l.subtitle ? ` (${l.subtitle})` : "")).join(", ");
+    const pi = await stripeCall<{ id: string; client_secret: string }>("/payment_intents", {
+      method: "POST",
+      idempotencyKey: `payfx-${order.payRef}`,
+      params: {
+        amount: String(minorUnits(order.total)),
+        currency: order.currency.toLowerCase(),
+        "payment_method_types[]": "card",
+        description: `${businessName}: ${items}`.slice(0, 350),
+        "metadata[payRef]": order.payRef,
+        "metadata[order]": order.ref,
+        "metadata[invoice]": order.invoiceNumber,
+        "metadata[customer_email]": order.customer.email,
+      },
+    });
+    return { id: pi.id, clientSecret: pi.client_secret };
+  },
+  async verify(order: PayfxOrder, payRef: string, transactionId?: string): Promise<Verified> {
+    const id = transactionId?.startsWith("pi_") ? transactionId : order.stripeIntent;
+    if (!id) return { paid: false, status: "not_started", transactionId: "" };
+    const d = await stripeCall<{
+      id: string; status: string; currency: string; amount_received: number; created: number;
+      metadata?: Record<string, string>;
+      latest_charge?: { payment_method_details?: { card?: { brand?: string; last4?: string } } } | string | null;
+    }>(`/payment_intents/${encodeURIComponent(id)}?expand[]=latest_charge`, { method: "GET" });
+    const paid = d.status === "succeeded" && d.metadata?.payRef === payRef
+      && d.currency === order.currency.toLowerCase() && d.amount_received >= minorUnits(order.total);
+    const card = typeof d.latest_charge === "object" ? d.latest_charge?.payment_method_details?.card : undefined;
+    return {
+      paid, status: d.status, transactionId: d.id,
+      channel: card ? `card${card.brand ? ` ${card.brand}` : ""}${card.last4 ? ` •••• ${card.last4}` : ""}` : "card",
+      paidAt: new Date(d.created * 1000).toISOString(),
+    };
+  },
+};
+
+export const GATEWAYS = { stripe, flutterwave, paystack } as const;
+
+/** Card gateways in order of preference: the first one switched on is the default (Stripe once its keys are set). */
+export const CARD_GATEWAYS = ["stripe", "flutterwave", "paystack"] as const;
+
+/** Which gateways the admin has switched on for NEW payments (Admin > Settings). Stripe and Flutterwave on, Paystack off by default. */
+export const DEFAULT_SWITCHES: Record<GatewayId, boolean> = { stripe: true, flutterwave: true, paystack: false };
 
 export async function getGatewaySwitches(): Promise<Record<GatewayId, boolean>> {
   const { getSetting } = await import("./settings");
   const saved = (await getSetting<Partial<Record<GatewayId, boolean>>>("gateways")) ?? {};
-  return {
-    flutterwave: typeof saved.flutterwave === "boolean" ? saved.flutterwave : DEFAULT_SWITCHES.flutterwave,
-    paystack: typeof saved.paystack === "boolean" ? saved.paystack : DEFAULT_SWITCHES.paystack,
-  };
+  const pick = (g: GatewayId) => (typeof saved[g] === "boolean" ? saved[g]! : DEFAULT_SWITCHES[g]);
+  return { stripe: pick("stripe"), flutterwave: pick("flutterwave"), paystack: pick("paystack") };
 }
 
 export interface GatewayState { on: boolean; currencies: string[]; configured: boolean; enabled: boolean }
@@ -129,7 +199,7 @@ export async function gatewayStatus(): Promise<Record<GatewayId, GatewayState>> 
     const configured = GATEWAYS[g].configured();
     return { on: configured && sw[g], currencies: GATEWAYS[g].currencies(), configured, enabled: sw[g] };
   };
-  return { flutterwave: state("flutterwave"), paystack: state("paystack") };
+  return { stripe: state("stripe"), flutterwave: state("flutterwave"), paystack: state("paystack") };
 }
 
 /** Card gateways that can take a new payment in this currency, in order of preference. */
@@ -137,3 +207,9 @@ export async function usableGateways(currency: string): Promise<GatewayId[]> {
   const st = await gatewayStatus();
   return CARD_GATEWAYS.filter((g) => st[g].on && st[g].currencies.includes(currency));
 }
+
+/**
+ * What customers are offered: when Stripe's on-page card form can take the payment,
+ * it is the only card option (no second card button from another gateway).
+ */
+export const customerGateways = (usable: GatewayId[]): GatewayId[] => (usable.includes("stripe") ? ["stripe"] : usable);

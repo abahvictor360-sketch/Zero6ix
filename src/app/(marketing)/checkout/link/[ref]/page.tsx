@@ -13,7 +13,7 @@ import { serviceView } from "@/lib/payfx/service";
 import { getBankSettings, transferAvailable, TRANSFER_OFFERED } from "@/lib/payfx/transfer";
 import { toTransferView } from "@/lib/payfx/transfer-view";
 import { TransferButton } from "@/components/payfx/transfer-modal";
-import { usableGateways } from "@/lib/payfx/gateways";
+import { customerGateways, usableGateways } from "@/lib/payfx/gateways";
 import { InlinePayButton } from "@/components/payfx/inline-pay-button";
 
 export const metadata: Metadata = {
@@ -38,7 +38,7 @@ export default async function PaymentLinkPage({ params, searchParams }: { params
   const first = order.customer.name.split(" ")[0];
   const canTransfer = !paid && !expired && order.currency === "NGN" && (TRANSFER_OFFERED || order.gateway === "transfer") && transferAvailable(bank);
   // Every card gateway that's connected and takes this invoice's currency; the invoice's own gateway first.
-  const cardGateways = await usableGateways(order.currency);
+  const cardGateways = customerGateways(await usableGateways(order.currency));
   const canCard = !paid && !expired && cardGateways.length > 0;
   const awaiting = !paid && order.transfer?.status === "submitted";
 
@@ -122,16 +122,18 @@ export default async function PaymentLinkPage({ params, searchParams }: { params
                 <>
                   <p className="text-sm font-semibold">Choose how to pay</p>
                   {cardGateways.map((g, i) => (
-                    <InlinePayButton key={g} orderRef={order.ref} via={g} className={`btn btn-lg w-full ${i === 0 ? "btn-primary" : "btn-outline"}`}>
-                      {g === "paystack"
+                    <InlinePayButton key={g} orderRef={order.ref} via={g} totalLabel={total} className={`btn btn-lg w-full ${i === 0 ? "btn-primary" : "btn-outline"}`}>
+                      {g === "stripe"
+                        ? <Lock className="h-[18px] w-[18px]" />
+                        : g === "paystack"
                         // eslint-disable-next-line @next/next/no-img-element
                         ? <img src="/logos/paystack.svg" alt="" width={18} height={18} className="h-[18px] w-[18px] rounded bg-white p-0.5" />
                         : <span className="grid h-[18px] w-[18px] place-items-center rounded bg-[#F5A623] text-[11px] font-bold text-white">F</span>}
-                      Pay {total} with {g === "paystack" ? "Paystack" : "Flutterwave"}
+                      {g === "stripe" ? `Pay ${total} by card` : `Pay ${total} with ${g === "paystack" ? "Paystack" : "Flutterwave"}`}
                     </InlinePayButton>
                   ))}
                   <p className="flex items-center justify-center gap-2 text-xs text-slate-500">
-                    <Lock className="h-3.5 w-3.5" /> Pay right here on this page: card, bank transfer or USSD. Secured by {cardGateways.map((g) => (g === "paystack" ? "Paystack" : "Flutterwave")).join(" and ")}.
+                    <Lock className="h-3.5 w-3.5" /> {cardGateways[0] === "stripe" ? "Pay right here on this page by card." : "Pay right here on this page: card, bank transfer or USSD."} {cardGateways[0] === "stripe" ? "Encrypted card payment." : `Secured by ${cardGateways.map((g) => (g === "paystack" ? "Paystack" : "Flutterwave")).join(" and ")}.`}
                   </p>
                 </>
               )}

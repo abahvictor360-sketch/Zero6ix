@@ -12,8 +12,8 @@ export default async function NewLinkPage() {
   const [{ items }, usdRate] = await Promise.all([getProducts(), getUsdRate()]);
   const bank = await getBankSettings();
   const gw = await gatewayStatus();
-  const on = (["flutterwave", "paystack"] as const).filter((g) => gw[g].on);
-  const names = on.map((g) => (g === "paystack" ? "Paystack" : "Flutterwave"));
+  const on = (["stripe", "flutterwave", "paystack"] as const).filter((g) => gw[g].on);
+  const names = on.map((g) => (g === "stripe" ? "card (Stripe)" : g === "paystack" ? "Paystack" : "Flutterwave"));
   const currencies = (["NGN", "USD"] as const).filter((c) => on.some((g) => GATEWAYS[g].currencies().includes(c)) || (c === "NGN" && bank.enabled));
   const methods = [...names, ...(bank.enabled ? ["bank transfer"] : [])];
   return (

@@ -623,7 +623,7 @@ export async function saveBankAction(_: ActionState | null, form: FormData): Pro
 
 export async function saveGatewaysAction(_: ActionState | null, form: FormData): Promise<ActionState> {
   const admin = await requireAdmin();
-  const value = { flutterwave: form.get("flutterwave") === "on", paystack: form.get("paystack") === "on" };
+  const value = { stripe: form.get("stripe") === "on", flutterwave: form.get("flutterwave") === "on", paystack: form.get("paystack") === "on" };
   try {
     await setSetting("gateways", value, admin);
     await logAdmin(admin, "gateways_changed", "gateways", value);
@@ -633,7 +633,7 @@ export async function saveGatewaysAction(_: ActionState | null, form: FormData):
   revalidateTag(SETTINGS_TAG);
   revalidatePath("/checkout");
   revalidatePath(ADMIN_BASE, "layout");
-  const on = (["flutterwave", "paystack"] as const).filter((g) => value[g]).map((g) => gatewayName(g));
+  const on = (["stripe", "flutterwave", "paystack"] as const).filter((g) => value[g]).map((g) => (g === "stripe" ? "Stripe" : gatewayName(g)));
   return on.length
     ? { ok: true, message: `Saved. Card payments now go through ${on.join(" and ")}${on.length > 1 ? ` (${on[0]} first)` : ""}.` }
     : { ok: true, message: "Saved. Card gateways are off: customers can only pay by bank transfer." };

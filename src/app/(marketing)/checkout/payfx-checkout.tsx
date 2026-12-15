@@ -233,21 +233,6 @@ export function PayfxCheckout({
         <Lock className="h-4 w-4" /> Pay for {direct.payLabel}
       </a>
       <p className="text-xs text-slate-500">Opens a secure Stripe payment page. Pay by card there; you get your receipt by email once we confirm it.</p>
-      <details className="border-t border-slate-100 pt-3 dark:border-white/10" open={Boolean(invoiceOrder)}>
-        <summary className="cursor-pointer text-sm font-medium" style={theme ? { color: theme.primary } : undefined}>Already paid? Let us know</summary>
-        {invoiceOrder ? (
-          <div className="mt-3"><InvoicePayPanel orderRef={invoiceOrder.ref} invoiceNumber={invoiceOrder.invoiceNumber} email={invoiceOrder.email} opened={false} lines={[]} theme={theme ? { primary: theme.primary, ink: theme.ink, soft: theme.soft } : null} step2Only /></div>
-        ) : (
-          <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const n = String(f.get("name") ?? ""), m = String(f.get("email") ?? "");
-            if (!n.trim() || !/^\S+@\S+\.\S+$/.test(m)) { setError("Enter your name and the email you paid with."); return; }
-            setError(null); startInvoice({ name: n, email: m, phone: "", company: "", gateway: "invoice_link", currency, items: selected }, false); }} className="mt-3 space-y-3" noValidate>
-            <input name="name" className="input" placeholder="Full name" autoComplete="name" aria-label="Full name" />
-            <input name="email" type="email" className="input" placeholder="Email you paid with" autoComplete="email" aria-label="Email" />
-            {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-            <button type="submit" disabled={busy} className="btn btn-outline btn-lg w-full">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Continue"}</button>
-          </form>
-        )}
-      </details>
     </div>
   ) : null;
 

@@ -30,7 +30,9 @@ export async function POST(request: Request) {
   const name = String(body.name ?? "").trim();
   const email = String(body.email ?? "").trim().toLowerCase();
   const gateway = String(body.gateway ?? "") as GatewayId | "transfer";
-  const currency: CurrencyCode = body.currency === "USD" ? "USD" : "NGN";
+  // With Stripe on, checkout charges in US dollars only.
+  const stripeOn = (await gatewayStatus()).stripe.on;
+  const currency: CurrencyCode = stripeOn || body.currency === "USD" ? "USD" : "NGN";
 
   if (!name || !/^\S+@\S+\.\S+$/.test(email)) return NextResponse.json({ error: "Enter your name and a valid email." }, { status: 400 });
   const bank = await getBankSettings();

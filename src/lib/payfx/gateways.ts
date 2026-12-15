@@ -105,7 +105,7 @@ const paystack = {
  * Stripe: card fields embedded in our own page (Stripe Payment Element). Card
  * details go from the browser straight to Stripe; our server never sees them.
  * Switches itself on when STRIPE_SECRET_KEY and STRIPE_PUBLISHABLE_KEY are set,
- * and is then the default. Currencies: PAYFX_STRIPE_CURRENCIES (default USD,NGN).
+ * and is then the default. Checkout is then in US dollars only. Currencies: PAYFX_STRIPE_CURRENCIES (default USD).
  */
 const stSecret = () => envValue("STRIPE_SECRET_KEY");
 const stPublic = () => envValue("STRIPE_PUBLISHABLE_KEY") || envValue("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY");
@@ -133,7 +133,7 @@ export const minorUnits = (n: number) => Math.round(n * 100);
 const stripe = {
   configured: () => Boolean(stSecret() && stPublic()),
   publishableKey: () => stPublic(),
-  currencies: () => list(envValue("PAYFX_STRIPE_CURRENCIES"), "USD,NGN"),
+  currencies: () => list(envValue("PAYFX_STRIPE_CURRENCIES"), "USD"),
   /** A PaymentIntent for this attempt; the browser confirms it with the card typed into our page. */
   async createIntent(order: PayfxOrder, businessName: string) {
     const items = order.items.map((l) => l.name + (l.subtitle ? ` (${l.subtitle})` : "")).join(", ");

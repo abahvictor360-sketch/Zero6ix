@@ -72,6 +72,7 @@ export default async function PayfxPage({ searchParams }: { searchParams: Promis
       }}
       ready={storeConfigured()}
       theme={single ? serviceTheme(single.logo) : null}
+      usdOnly={gw.stripe.on}
     />
     </>
   );

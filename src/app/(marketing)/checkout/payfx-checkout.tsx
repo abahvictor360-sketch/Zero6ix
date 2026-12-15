@@ -26,8 +26,8 @@ const GATEWAY_INFO = {
 } as const;
 
 export function PayfxCheckout({
-  items, single, rate, currencies, gateways, ready, liveRate = null, theme = null,
-}: { items: Item[]; single: boolean; rate: number; currencies: Currencies; gateways: Gateways; ready: boolean; liveRate?: { refreshSeconds: number } | null; theme?: ServiceTheme | null }) {
+  items, single, rate, currencies, gateways, ready, liveRate = null, theme = null, usdOnly = false,
+}: { items: Item[]; single: boolean; rate: number; currencies: Currencies; gateways: Gateways; ready: boolean; liveRate?: { refreshSeconds: number } | null; theme?: ServiceTheme | null; usdOnly?: boolean }) {
   const router = useRouter();
   // Live rate: re-render from the server every few minutes so prices follow the market.
   useEffect(() => {
@@ -36,9 +36,10 @@ export function PayfxCheckout({
     return () => clearInterval(t);
   }, [liveRate, router]);
   const [selected, setSelected] = useState<string[]>(() => items.filter((i) => single || !i.test).map((i) => i.id));
-  const [currency, setCurrency] = useState<CurrencyCode>("NGN");
+  // With Stripe on, prices are shown and charged in US dollars only.
+  const [currency, setCurrency] = useState<CurrencyCode>(usdOnly ? "USD" : "NGN");
   // Default: the first payment method that's switched on (Flutterwave, then Paystack, then bank transfer).
-  const [gateway, setGateway] = useState<GatewayKey>(() => ORDER.find((g) => gateways[g].on && gateways[g].currencies.includes("NGN")) ?? ORDER.find((g) => gateways[g].on) ?? "flutterwave");
+  const [gateway, setGateway] = useState<GatewayKey>(() => ORDER.find((g) => gateways[g].on && gateways[g].currencies.includes(usdOnly ? "USD" : "NGN")) ?? ORDER.find((g) => gateways[g].on) ?? "flutterwave");
   const cardRef = useRef<CardFieldsHandle>(null);
   const [transfer, setTransfer] = useState<{ view: TransferView; link: string } | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -52,8 +53,9 @@ export function PayfxCheckout({
   const [findError, setFindError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (usdOnly) return;
     try { const c = localStorage.getItem("payfx-currency"); if (c === "USD" || c === "NGN") setCurrency(c); } catch {}
-  }, []);
+  }, [usdOnly]);
 
   const convert = (ngn: number, cur: CurrencyCode = currency) => round2(ngn * currencies[cur].perNgn);
   const money = (n: number, cur: CurrencyCode = currency) =>
@@ -220,7 +222,7 @@ export function PayfxCheckout({
                 theme={theme ? { primary: theme.primary } : null} />
             )}
 
-            <fieldset>
+            {!usdOnly && <fieldset>
               <legend className="mb-2 font-semibold">Currency</legend>
               <div className="grid grid-cols-2 gap-2">
                 {(Object.values(currencies)).map((c) => (
@@ -232,14 +234,14 @@ export function PayfxCheckout({
                   </label>
                 ))}
               </div>
-            </fieldset>
+            </fieldset>}
 
             <div className="rounded-2xl bg-brand-900 p-4 text-white dark:bg-brand-950 dark:ring-1 dark:ring-white/10" style={theme ? { backgroundColor: theme.deep, color: theme.deepInk } : undefined}>
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-white/70">Total</span>
                 <strong className="text-2xl tabular-nums text-lime-400" style={theme ? { color: theme.deepInk } : undefined}>{money(total)}</strong>
               </div>
-              {total > 0 && !single && (
+              {total > 0 && !single && !usdOnly && (
                 <p className="mt-1 text-right text-xs text-white/60">
                   ≈ {currency === "NGN" ? money(convert(ngnTotal, "USD"), "USD") : money(ngnTotal, "NGN")}
                 </p>

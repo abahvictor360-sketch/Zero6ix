@@ -27,7 +27,7 @@ type Palette = Omit<ServiceTheme, "ink" | "deepInk" | "layout"> & { layout?: Ser
 const PALETTES: Partial<Record<LogoKey, Palette>> = {
   sentry: { primary: "#6C5FC7", deep: "#362D59", soft: "#F3F1FB", layout: "form-top" },       // Sentry purple
   cloudflare: { primary: "#F38020", deep: "#7A3B0C", soft: "#FEF3EA" },   // Cloudflare orange
-  hostinger: { primary: "#673DE6", deep: "#2F1C6A", soft: "#F1ECFE", layout: "service-top" },
+  hostinger: { primary: "#673DE6", deep: "#140A33", soft: "#F4F3FB", layout: "service-top" },
   supabase: { primary: "#3ECF8E", deep: "#1C1C1C", soft: "#ECFBF4" },
   anthropic: { primary: "#D97757", deep: "#191919", soft: "#FBF1EC" },
   claude: { primary: "#D97757", deep: "#3D1F14", soft: "#FBF1EC" },

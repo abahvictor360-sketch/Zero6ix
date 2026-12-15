@@ -54,7 +54,10 @@ export default async function PayfxPage({ searchParams }: { searchParams: Promis
   return (
     <>
     {/* A service's own page shows only that service's branding: no site menu, footer or contact bubble. */}
-    {single && <style>{"[data-site-chrome]{display:none!important}"}</style>}
+    {single && (() => {
+      const t = serviceTheme(single.logo);
+      return <style>{`[data-site-chrome]{display:none!important}body{background:${t.layout === "form-top" ? t.deep : t.soft}!important}`}</style>;
+    })()}
     <PayfxCheckout
       items={single ? [single] : items}
       single={Boolean(single)}

@@ -120,35 +120,7 @@ export function PayfxCheckout({
 
   const heading = single ? `Pay for ${items[0].name}${items[0].subtitle ? ` (${items[0].subtitle})` : ""}` : "Items and funding required";
 
-  return (
-    <>
-      {theme && single ? <ServiceHero item={items[0]} theme={theme} /> : (
-      <section className="bg-brand-900 py-10 text-white dark:bg-[#06140f] sm:py-14">
-        <div className="container">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {single ? (
-              <Link href="/checkout" className="inline-flex items-center gap-1 text-sm text-white/70 hover:text-white"><ArrowLeft className="h-4 w-4" /> All services</Link>
-            ) : <span className="eyebrow !text-lime-300">Checkout</span>}
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => findRef.current?.showModal()} className="btn btn-ghost-light btn-sm"><FileSearch className="h-4 w-4" /> Find my invoice</button>
-              <Link href="/account" className="btn btn-ghost-light btn-sm">My services</Link>
-            </div>
-          </div>
-          <h1 className="mt-5 text-3xl font-bold tracking-tight sm:text-4xl">
-            {!single && <span className="mr-3 text-lime-400">07</span>}{heading}
-          </h1>
-          <p className="mt-3 max-w-2xl text-white/75">
-            {liveRate
-              ? <span className="mr-1 inline-flex items-center gap-1.5 rounded-full bg-lime-400/15 px-2 py-0.5 text-xs font-semibold text-lime-300"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-lime-400" aria-hidden /> Live rate</span>
-              : null}
-            Exchange rate: US$1 = ₦{rate.toLocaleString("en-US")}.{" "}
-            {single ? "Enter your details, then choose how to pay." : "Select the services you are paying for, or open one to pay for it alone."}
-          </p>
-        </div>
-      </section>
-      )}
-
-      <section className="container grid gap-8 py-10 lg:grid-cols-[1.6fr_1fr] [&>*]:min-w-0">
+  const itemsBlock = (
         <div>
           {!single && (
             <div className="mb-3 flex items-center justify-between">
@@ -193,8 +165,10 @@ export function PayfxCheckout({
             })}
           </ul>
         </div>
+  );
 
-        <aside className="lg:sticky lg:top-24 lg:self-start">
+  const formBlock = (
+    <>
           <form onSubmit={pay} className="card space-y-5 p-5 sm:p-6" noValidate>
             <div className="space-y-3">
               <h2 className="font-semibold">Your details</h2>
@@ -274,8 +248,69 @@ export function PayfxCheckout({
             </p>
           </form>
           {transfer && <TransferModal view={transfer.view} open={transferOpen} onClose={() => setTransferOpen(false)} />}
-        </aside>
+    </>
+  );
+
+  const layout = theme && single ? theme.layout : "split";
+
+  return (
+    <>
+      {theme && single ? (theme.layout === "form-top" ? <CompactHero item={items[0]} theme={theme} /> : <ServiceHero item={items[0]} theme={theme} />) : (
+      <section className="bg-brand-900 py-10 text-white dark:bg-[#06140f] sm:py-14">
+        <div className="container">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {single ? (
+              <Link href="/checkout" className="inline-flex items-center gap-1 text-sm text-white/70 hover:text-white"><ArrowLeft className="h-4 w-4" /> All services</Link>
+            ) : <span className="eyebrow !text-lime-300">Checkout</span>}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => findRef.current?.showModal()} className="btn btn-ghost-light btn-sm"><FileSearch className="h-4 w-4" /> Find my invoice</button>
+              <Link href="/account" className="btn btn-ghost-light btn-sm">My services</Link>
+            </div>
+          </div>
+          <h1 className="mt-5 text-3xl font-bold tracking-tight sm:text-4xl">
+            {!single && <span className="mr-3 text-lime-400">07</span>}{heading}
+          </h1>
+          <p className="mt-3 max-w-2xl text-white/75">
+            {liveRate
+              ? <span className="mr-1 inline-flex items-center gap-1.5 rounded-full bg-lime-400/15 px-2 py-0.5 text-xs font-semibold text-lime-300"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-lime-400" aria-hidden /> Live rate</span>
+              : null}
+            Exchange rate: US$1 = ₦{rate.toLocaleString("en-US")}.{" "}
+            {single ? "Enter your details, then choose how to pay." : "Select the services you are paying for, or open one to pay for it alone."}
+          </p>
+        </div>
       </section>
+      )}
+
+      {layout === "split" && (
+      <section className="container grid gap-8 py-10 lg:grid-cols-[1.6fr_1fr] [&>*]:min-w-0">
+        {itemsBlock}
+        <aside className="lg:sticky lg:top-24 lg:self-start">{formBlock}</aside>
+      </section>
+      )}
+      {layout === "service-top" && (
+        // Service first, then the form underneath, in one column.
+        <section className="py-10" style={{ backgroundColor: theme!.soft }}>
+          <div className="container max-w-3xl space-y-6">
+            {itemsBlock}
+            <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-wider" style={{ color: theme!.primary }}>
+              <span className="h-px flex-1" style={{ backgroundColor: `${theme!.primary}40` }} /> Payment <span className="h-px flex-1" style={{ backgroundColor: `${theme!.primary}40` }} />
+            </div>
+            {formBlock}
+          </div>
+        </section>
+      )}
+      {layout === "form-top" && (
+        // Form first on a dark page, the service details underneath.
+        <section className="-mt-px pb-14" style={{ backgroundColor: theme!.deep }}>
+          <div className="container max-w-xl space-y-6">
+            {formBlock}
+            <div>
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wider" style={{ color: theme!.deepInk, opacity: 0.7 }}>What you&apos;re paying for</p>
+              {itemsBlock}
+            </div>
+          </div>
+        </section>
+      )}
 
       <dialog ref={findRef} className="w-[min(92vw,420px)] rounded-3xl p-0 backdrop:bg-black/50 dark:bg-[#0b1f17] dark:text-white">
         <form onSubmit={find} className="space-y-3 p-6">
@@ -308,7 +343,21 @@ function ServiceHero({ item, theme }: { item: Item; theme: ServiceTheme }) {
             <span className="mt-3 inline-block rounded-full px-3 py-1 text-xs font-semibold" style={{ backgroundColor: theme.primary, color: theme.ink }}>{item.period}</span>
           </div>
         </div>
-        <p className="mt-5 max-w-2xl opacity-80">{item.purpose}</p>
+      </div>
+    </section>
+  );
+}
+
+/** Compact, centred header on a dark page (used with the form-first layout). */
+function CompactHero({ item, theme }: { item: Item; theme: ServiceTheme }) {
+  return (
+    <section className="relative overflow-hidden pb-8 pt-12 text-center sm:pt-16" style={{ backgroundColor: theme.deep, color: theme.deepInk }}>
+      <div aria-hidden className="pointer-events-none absolute left-1/2 top-0 h-72 w-[36rem] -translate-x-1/2 rounded-full opacity-30 blur-3xl" style={{ backgroundColor: theme.primary }} />
+      <div className="container relative max-w-xl">
+        <span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-white shadow-lg"
+          title={item.logoTitle} dangerouslySetInnerHTML={{ __html: item.logoSvg.replace(/width="24" height="24"/, 'width="36" height="36"') }} />
+        <h1 className="mt-4 text-3xl font-bold tracking-tight">{item.name}</h1>
+        {item.subtitle && <p className="mt-1 text-sm font-semibold uppercase tracking-wider opacity-75">{item.subtitle}</p>}
       </div>
     </section>
   );

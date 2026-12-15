@@ -13,13 +13,21 @@ export interface ServiceTheme {
   ink: string;
   /** Text colour that reads on `deep`. */
   deepInk: string;
+  /**
+   * Page layout, so services don't all look alike:
+   * "split"       header, service on the left, form on the right
+   * "service-top" header, then the service, then the form below (one column)
+   * "form-top"    dark page, compact centred header, the form first, the service below
+   */
+  layout: "split" | "service-top" | "form-top";
 }
 
 // Hand-picked palettes where the brand has a well-known look.
-const PALETTES: Partial<Record<LogoKey, Omit<ServiceTheme, "ink" | "deepInk">>> = {
-  sentry: { primary: "#6C5FC7", deep: "#362D59", soft: "#F3F1FB" },       // Sentry purple
+type Palette = Omit<ServiceTheme, "ink" | "deepInk" | "layout"> & { layout?: ServiceTheme["layout"] };
+const PALETTES: Partial<Record<LogoKey, Palette>> = {
+  sentry: { primary: "#6C5FC7", deep: "#362D59", soft: "#F3F1FB", layout: "form-top" },       // Sentry purple
   cloudflare: { primary: "#F38020", deep: "#7A3B0C", soft: "#FEF3EA" },   // Cloudflare orange
-  hostinger: { primary: "#673DE6", deep: "#2F1C6A", soft: "#F1ECFE" },
+  hostinger: { primary: "#673DE6", deep: "#2F1C6A", soft: "#F1ECFE", layout: "service-top" },
   supabase: { primary: "#3ECF8E", deep: "#1C1C1C", soft: "#ECFBF4" },
   anthropic: { primary: "#D97757", deep: "#191919", soft: "#FBF1EC" },
   claude: { primary: "#D97757", deep: "#3D1F14", soft: "#FBF1EC" },
@@ -35,6 +43,6 @@ const inkOn = (h: string) => (lum(h) > 0.6 ? "#111111" : "#FFFFFF");
 
 export function serviceTheme(logo: LogoKey): ServiceTheme {
   const base = LOGOS[logo]?.color ?? "#0F766E";
-  const p = PALETTES[logo] ?? { primary: base, deep: mix(base, "#000000", 0.55), soft: mix(base, "#FFFFFF", 0.92) };
-  return { ...p, ink: inkOn(p.primary), deepInk: inkOn(p.deep) };
+  const p: Palette = PALETTES[logo] ?? { primary: base, deep: mix(base, "#000000", 0.55), soft: mix(base, "#FFFFFF", 0.92) };
+  return { ...p, layout: p.layout ?? "split", ink: inkOn(p.primary), deepInk: inkOn(p.deep) };
 }

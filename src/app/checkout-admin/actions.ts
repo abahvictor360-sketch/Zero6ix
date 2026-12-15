@@ -204,11 +204,11 @@ export async function verifyOrderAction(form: FormData) {
 
 const ManualPaid = z.object({
   ref: z.string().min(6),
-  method: z.enum(["bank_transfer", "cash", "pos", "other"]),
+  method: z.enum(["stripe_invoice", "bank_transfer", "cash", "pos", "other"]),
   reference: z.string().trim().max(120).optional(),
   note: z.string().trim().max(500).optional(),
 });
-const METHOD_LABEL = { bank_transfer: "Bank transfer", cash: "Cash", pos: "POS", other: "Other" } as const;
+const METHOD_LABEL = { stripe_invoice: "Stripe invoice", bank_transfer: "Bank transfer", cash: "Cash", pos: "POS", other: "Other" } as const;
 
 export async function markPaidAction(form: FormData) {
   const admin = await requireAdmin();
@@ -544,18 +544,21 @@ export async function confirmTransferAction(form: FormData) {
     if (order.status === "paid") redirect(back(orderPath(ref), { notice: "This order is already paid." }));
     const bank = await getBankSettings();
     const now = new Date().toISOString();
+    const byLink = order.gateway === "invoice_link";
     const paidOrder = await updateOrder(ref, {
       status: "paid",
       paidAt: now,
-      paidRef: reference || "BANK-TRANSFER",
+      paidRef: reference || (byLink ? "STRIPE-INVOICE" : "BANK-TRANSFER"),
       transactionId: reference || undefined,
-      channel: `Bank transfer to ${bank.bank}`,
-      manualPayment: { method: "bank_transfer", reference, note: "Transfer receipt confirmed", by: admin },
+      channel: byLink ? "Stripe invoice" : `Bank transfer to ${bank.bank}`,
+      manualPayment: byLink
+        ? { method: "stripe_invoice", reference, note: "Invoice payment approved", by: admin }
+        : { method: "bank_transfer", reference, note: "Transfer receipt confirmed", by: admin },
       transfer: { ...(order.transfer ?? { receipts: [] }), status: "confirmed", reviewedBy: admin, reviewedAt: now, rejectedReason: undefined },
     });
     const removed = paidOrder ? await onOrderPaid(paidOrder, { skipTeamEmail: true }) : [];
-    await logAdmin(admin, "transfer_confirmed", ref, { invoice: order.invoiceNumber, reference, total: order.total, itemsRemoved: removed });
-    msg = { notice: `Payment confirmed and marked paid. ${order.customer.email} was emailed ${order.items.length > 1 ? `a receipt for each of the ${order.items.length} services` : "their receipt"}.` };
+    await logAdmin(admin, byLink ? "invoice_payment_approved" : "transfer_confirmed", ref, { invoice: order.invoiceNumber, reference, total: order.total, itemsRemoved: removed });
+    msg = { notice: `Payment ${byLink ? "approved" : "confirmed"} and marked paid. ${order.customer.email} was emailed ${order.items.length > 1 ? `a receipt for each of the ${order.items.length} services` : "their receipt"}.` };
   } catch (e) {
     unstable_rethrow(e);
     msg = { error: errText(e) };
@@ -576,9 +579,19 @@ export async function rejectTransferAction(form: FormData) {
     await updateOrder(ref, {
       transfer: { ...(order.transfer ?? { receipts: [] }), status: "rejected", rejectedReason: reason, reviewedBy: admin, reviewedAt: new Date().toISOString() },
     });
-    await logAdmin(admin, "transfer_rejected", ref, { invoice: order.invoiceNumber, reason });
+    const byLink = order.gateway === "invoice_link";
+    await logAdmin(admin, byLink ? "invoice_payment_rejected" : "transfer_rejected", ref, { invoice: order.invoiceNumber, reason });
     const base = await siteUrl();
-    await sendEmail({
+    await sendEmail(byLink ? {
+      to: order.customer.email,
+      subject: `We couldn't confirm your payment for ${order.invoiceNumber}`,
+      heading: `Hello ${order.customer.name.split(" ")[0] || "there"}`,
+      paragraphs: [
+        `We couldn't confirm your payment for invoice ${order.invoiceNumber} yet: ${reason}.`,
+        "If you've paid, reply to this email with the payment receipt from the invoice page. If not, you can still pay using the link below.",
+      ],
+      cta: { label: "Pay the invoice", url: `${base}/checkout/link/${order.ref}` },
+    } : {
       to: order.customer.email,
       subject: `We couldn't confirm your transfer for ${order.invoiceNumber}`,
       heading: `Hello ${order.customer.name.split(" ")[0] || "there"}`,
@@ -588,7 +601,7 @@ export async function rejectTransferAction(form: FormData) {
       ],
       cta: { label: "Upload a new receipt", url: `${base}/checkout/link/${order.ref}?pay=transfer` },
     });
-    msg = { notice: "Receipt rejected. The customer was emailed and can upload a new one." };
+    msg = { notice: byLink ? "Payment not approved. The customer was emailed." : "Receipt rejected. The customer was emailed and can upload a new one." };
   } catch (e) {
     unstable_rethrow(e);
     msg = { error: errText(e) };
@@ -619,6 +632,42 @@ export async function saveBankAction(_: ActionState | null, form: FormData): Pro
   revalidateTag(SETTINGS_TAG);
   revalidatePath("/checkout");
   return { ok: true, message: enabled ? `Saved. Customers can pay by transfer to ${bank} ${accountNumber} (${accountName}).` : "Saved. Bank transfer is switched off at checkout." };
+}
+
+export async function saveInvoiceLinksAction(_: ActionState | null, form: FormData): Promise<ActionState> {
+  const admin = await requireAdmin();
+  const { cleanInvoiceUrl, cleanInvoiceAmount, INVOICE_LINKS_KEY } = await import("@/lib/payfx/invoice-links");
+  const enabled = form.get("enabled") === "on";
+  const links: Record<string, { url: string; amountUsd?: number }> = {};
+  const fieldErrors: Record<string, string[]> = {};
+  for (const [k, v] of form.entries()) {
+    const m = /^url:(.+)$/.exec(k);
+    if (!m || !String(v).trim()) continue;
+    const id = m[1];
+    const url = cleanInvoiceUrl(v);
+    if (!url) { fieldErrors[k] = ["Paste the full https:// link"]; continue; }
+    const rawAmount = String(form.get(`amount:${id}`) ?? "").trim();
+    const amountUsd = rawAmount ? cleanInvoiceAmount(rawAmount.replace(/[$,\s]/g, "")) : undefined;
+    if (rawAmount && !amountUsd) { fieldErrors[`amount:${id}`] = ["Enter an amount in US dollars, e.g. 90.70"]; continue; }
+    links[id] = { url, ...(amountUsd ? { amountUsd } : {}) };
+  }
+  if (Object.keys(fieldErrors).length) return { error: "Please fix the highlighted fields.", fieldErrors };
+  if (enabled && !Object.keys(links).length) return { error: "Add at least one invoice link, or switch invoice links off." };
+  try {
+    await setSetting(INVOICE_LINKS_KEY, { enabled, links }, admin);
+    await logAdmin(admin, "invoice_links_changed", INVOICE_LINKS_KEY, { enabled, services: Object.keys(links) });
+  } catch (e) {
+    return { error: errText(e) };
+  }
+  revalidateTag(SETTINGS_TAG);
+  revalidatePath("/checkout");
+  revalidatePath(ADMIN_BASE, "layout");
+  return {
+    ok: true,
+    message: enabled
+      ? `Saved. Customers pay on the invoice link (${Object.keys(links).length} service${Object.keys(links).length === 1 ? "" : "s"}), then tell you; approve their payment on the order.`
+      : "Saved. Invoice links are off: checkout uses the card gateways again.",
+  };
 }
 
 export async function saveGatewaysAction(_: ActionState | null, form: FormData): Promise<ActionState> {

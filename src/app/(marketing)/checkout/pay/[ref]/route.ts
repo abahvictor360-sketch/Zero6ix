@@ -18,6 +18,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ ref:
   const invoice = `${base}/checkout/invoice/${order.ref}`;
   if (order.status === "paid") return NextResponse.redirect(invoice);
   if (linkExpired(order)) return NextResponse.redirect(`${base}/checkout/link/${order.ref}`);
+  if (order.gateway === "invoice_link") return NextResponse.redirect(`${base}/checkout/link/${order.ref}`);
   const via = new URL(request.url).searchParams.get("via");
   try {
     // The previous attempt may have gone through after all (checked with the gateway it used).
@@ -26,7 +27,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ ref:
     // Use the gateway the customer picked, or move off a gateway that has been switched off.
     const usable = await usableGateways(order.currency);
     const wanted = via === "stripe" || via === "paystack" || via === "flutterwave" ? via : order.gateway;
-    const next = wanted !== "transfer" && usable.includes(wanted) ? wanted : order.gateway === "transfer" ? "transfer" : (usable[0] ?? null);
+    const next = wanted !== "transfer" && wanted !== "invoice_link" && usable.includes(wanted) ? wanted : order.gateway === "transfer" ? "transfer" : (usable[0] ?? null);
     if (!next) return NextResponse.redirect(`${base}/checkout/link/${order.ref}${order.currency === "NGN" ? "?pay=transfer" : ""}`);
     if (next !== order.gateway) order = (await updateOrder(order.ref, { gateway: next })) ?? order;
     // Bank transfer orders: show the account details and receipt upload.

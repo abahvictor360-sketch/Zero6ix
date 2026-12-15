@@ -1,13 +1,15 @@
 import { CheckCircle2, XCircle } from "lucide-react";
 import { adminEmails, emailLoginEnabled, passwordLoginEnabled, requireAdmin } from "@/lib/payfx/admin-auth";
-import { adminStoreConfigured, getSettings, StoreError } from "@/lib/payfx/admin-store";
+import { adminStoreConfigured, getSettings, listProducts, StoreError } from "@/lib/payfx/admin-store";
+import { getInvoiceLinks } from "@/lib/payfx/invoice-links";
+import { ITEMS } from "@/lib/payfx/catalog";
 import { gatewayName } from "@/lib/payfx/catalog";
 import { getRateInfo } from "@/lib/payfx/settings";
 import { gatewayStatus } from "@/lib/payfx/gateways";
 import { envValue } from "@/lib/env";
 import { site } from "@/lib/site";
 import { Alert, PageHeader } from "@/components/ui";
-import { BankForm, GatewayForm, RateForm, RefreshRateButton, TestEmailButton } from "./forms";
+import { BankForm, GatewayForm, InvoiceLinksForm, RateForm, RefreshRateButton, TestEmailButton } from "./forms";
 import { getBankSettings } from "@/lib/payfx/transfer";
 
 export const metadata = { title: "Settings" };
@@ -33,6 +35,16 @@ export default async function AdminSettings() {
   }
   const [info, bank] = await Promise.all([getRateInfo(), getBankSettings()]);
   const gw = await gatewayStatus();
+  const invoiceLinks = await getInvoiceLinks();
+  const products = await listProducts().catch(() => null);
+  const services = (products ?? ITEMS.map((i) => ({ id: i.id, name: i.name, subtitle: i.subtitle ?? null, amount_ngn: i.amount, active: true })))
+    .map((p) => ({
+      id: p.id, name: p.name, subtitle: p.subtitle ?? undefined, active: p.active,
+      sitePriceUsd: Math.round((Number(p.amount_ngn) / info.rate) * 100) / 100,
+      url: invoiceLinks.links[p.id]?.url ?? "", amountUsd: invoiceLinks.links[p.id]?.amountUsd,
+    }))
+    // Services with a link first.
+    .sort((a, b) => Number(Boolean(b.url)) - Number(Boolean(a.url)));
 
   return (
     <>
@@ -57,6 +69,15 @@ export default async function AdminSettings() {
           <RateForm info={info} />
           <div className="mt-4 border-t border-slate-100 pt-4 dark:border-white/10"><RefreshRateButton /></div>
           <p className="hint mt-3">Each invoice keeps the rate it was created with, so changes never affect invoices already sent.</p>
+        </section>
+
+        <section className={`card ${invoiceLinks.enabled ? "ring-2 ring-sky-400" : ""}`}>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <h2 className="font-semibold">Invoice links</h2>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${invoiceLinks.enabled ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-300"}`}>{invoiceLinks.enabled ? "On" : "Off"}</span>
+          </div>
+          <p className="muted mt-1 text-sm">A ready-made invoice link (e.g. a Stripe invoice) for each service. While this is on, checkout uses these links instead of the card gateways below.</p>
+          <InvoiceLinksForm enabled={invoiceLinks.enabled} services={services} />
         </section>
 
         <section className="card">

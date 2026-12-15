@@ -35,6 +35,8 @@ export async function startCardPayment(order: PayfxOrder, via: string | null, ba
   // The previous attempt may have gone through after all.
   order = (await confirmPayment(order.payRef).catch(() => null)) ?? order;
   if (order.status === "paid") return { kind: "paid" };
+  // Invoice-link orders are paid on their invoice link (shown on the payment page).
+  if (order.gateway === "invoice_link") return { kind: "transfer" };
 
   const usable = await usableGateways(order.currency);
   const isCard = (v: string | null): v is GatewayId => v === "stripe" || v === "paystack" || v === "flutterwave";

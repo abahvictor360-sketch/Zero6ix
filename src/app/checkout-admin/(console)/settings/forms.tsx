@@ -3,7 +3,7 @@ import { useActionState, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import type { RateInfo } from "@/lib/payfx/settings";
 import { ActionForm, FormMessage, SubmitButton } from "@/components/forms";
-import { refreshRateAction, saveBankAction, saveGatewaysAction, saveRateAction, testEmailAction } from "../../actions";
+import { refreshRateAction, saveBankAction, saveGatewaysAction, saveInvoiceLinksAction, saveRateAction, testEmailAction } from "../../actions";
 
 const fmtN = (n: number) => `₦${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 
@@ -130,6 +130,43 @@ export function GatewayForm({ gateways }: { gateways: { id: string; name: string
       ))}
       <FormMessage state={state} />
       <SubmitButton className="btn btn-dark" pendingText="Saving…">Save gateways</SubmitButton>
+    </ActionForm>
+  );
+}
+
+export function InvoiceLinksForm({ enabled, services }: {
+  enabled: boolean;
+  services: { id: string; name: string; subtitle?: string; active: boolean; sitePriceUsd: number; url: string; amountUsd?: number }[];
+}) {
+  const [state, action, pending] = useActionState(saveInvoiceLinksAction, null);
+  const err = (k: string) => state?.fieldErrors?.[k]?.[0];
+  return (
+    <ActionForm action={action} pending={pending} className="mt-3 space-y-3">
+      <label className="flex items-start gap-3 rounded-2xl border border-slate-200 p-3 text-sm dark:border-white/10">
+        <input type="checkbox" name="enabled" defaultChecked={enabled} className="mt-0.5 h-4 w-4 accent-brand-700" />
+        <span>
+          <strong className="block">Customers pay by invoice link (card gateways off)</strong>
+          <span className="text-slate-500">Checkout opens the service&apos;s invoice link. The customer pays there, taps &quot;I&apos;ve paid&quot;, and you approve it on the order. Approving emails a receipt for each service.</span>
+        </span>
+      </label>
+      {services.map((s) => (
+        <div key={s.id} className="rounded-2xl border border-slate-200 p-3 dark:border-white/10">
+          <p className="text-sm font-semibold">{s.name}{s.subtitle ? <span className="font-normal text-slate-500"> · {s.subtitle}</span> : null}{!s.active && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600 dark:bg-white/10 dark:text-slate-300">hidden from checkout</span>}</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_9rem]">
+            <div>
+              <input name={`url:${s.id}`} className="input text-xs" defaultValue={s.url} placeholder="https://invoice.stripe.com/i/…" aria-label={`Invoice link for ${s.name}`} />
+              {err(`url:${s.id}`) && <p className="field-error">{err(`url:${s.id}`)}</p>}
+            </div>
+            <div>
+              <input name={`amount:${s.id}`} className="input" inputMode="decimal" defaultValue={s.amountUsd ?? ""} placeholder={`US$ ${s.sitePriceUsd.toFixed(2)}`} aria-label={`Amount on the invoice for ${s.name}, US dollars`} />
+              {err(`amount:${s.id}`) && <p className="field-error">{err(`amount:${s.id}`)}</p>}
+            </div>
+          </div>
+        </div>
+      ))}
+      <p className="hint">Amount: what the invoice link charges, in US dollars. Leave it empty to use the site price (shown in grey). Receipts use this amount.</p>
+      <FormMessage state={state} />
+      <SubmitButton className="btn btn-dark" pendingText="Saving…">Save invoice links</SubmitButton>
     </ActionForm>
   );
 }

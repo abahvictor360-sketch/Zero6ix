@@ -9,8 +9,11 @@ import { TransferModal } from "@/components/payfx/transfer-modal";
 import { payOnSite, preloadGateway, type InlineSpec } from "@/components/payfx/inline-pay";
 import type { ServiceTheme } from "@/lib/payfx/theme";
 import { StripeCardFields, type CardFieldsHandle, type StripeSpec } from "@/components/payfx/stripe-card";
+import { InvoicePayPanel } from "@/components/payfx/invoice-pay-panel";
 
-type Item = PayfxItem & { logoSvg: string; logoTitle: string };
+/** usd: the fixed amount of the service's invoice link, when set. */
+type Item = PayfxItem & { logoSvg: string; logoTitle: string; usd?: number };
+type InvoiceOrder = { ref: string; invoiceNumber: string; email: string; payUrls: { id: string; url: string }[]; opened: boolean };
 type Currencies = Record<CurrencyCode, { code: CurrencyCode; symbol: string; perNgn: number }>;
 type GatewayKey = "stripe" | "paystack" | "flutterwave" | "transfer";
 type Gateways = Record<GatewayKey, { on: boolean; currencies: string[]; publishableKey?: string }>;
@@ -26,8 +29,11 @@ const GATEWAY_INFO = {
 } as const;
 
 export function PayfxCheckout({
-  items, single, rate, currencies, gateways, ready, liveRate = null, theme = null, usdOnly = false,
-}: { items: Item[]; single: boolean; rate: number; currencies: Currencies; gateways: Gateways; ready: boolean; liveRate?: { refreshSeconds: number } | null; theme?: ServiceTheme | null; usdOnly?: boolean }) {
+  items, single, rate, currencies, gateways, ready, liveRate = null, theme = null, usdOnly: usdOnlyProp = false, invoiceMode = false,
+}: { items: Item[]; single: boolean; rate: number; currencies: Currencies; gateways: Gateways; ready: boolean; liveRate?: { refreshSeconds: number } | null; theme?: ServiceTheme | null; usdOnly?: boolean;
+  /** Pay by invoice link: no card form; each service is paid on its own invoice link, then the customer tells us. */
+  invoiceMode?: boolean }) {
+  const usdOnly = usdOnlyProp || invoiceMode;
   const router = useRouter();
   // Live rate: re-render from the server every few minutes so prices follow the market.
   useEffect(() => {
@@ -46,9 +52,10 @@ export function PayfxCheckout({
   const [error, setError] = useState<string | null>(null);
   const [errorLink, setErrorLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [invoiceOrder, setInvoiceOrder] = useState<InvoiceOrder | null>(null);
   const [stage, setStage] = useState<"starting" | "form" | "confirming">("starting");
   // Load the card form's script early so it opens instantly.
-  useEffect(() => { preloadGateway(gateway); }, [gateway]);
+  useEffect(() => { if (!invoiceMode) preloadGateway(gateway); }, [gateway, invoiceMode]);
   const findRef = useRef<HTMLDialogElement>(null);
   const [findError, setFindError] = useState<string | null>(null);
 
@@ -58,6 +65,8 @@ export function PayfxCheckout({
   }, [usdOnly]);
 
   const convert = (ngn: number, cur: CurrencyCode = currency) => round2(ngn * currencies[cur].perNgn);
+  // An invoice link charges its own fixed amount in US dollars.
+  const price = (i: Item) => (invoiceMode && i.usd ? i.usd : convert(i.amount));
   const money = (n: number, cur: CurrencyCode = currency) =>
     `${currencies[cur].symbol}${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -75,7 +84,7 @@ export function PayfxCheckout({
 
   const services = items.filter((i) => !i.test);
   const chosen = items.filter((i) => selected.includes(i.id));
-  const total = useMemo(() => round2(chosen.reduce((s, i) => s + convert(i.amount), 0)), [chosen, currency]); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = useMemo(() => round2(chosen.reduce((s, i) => s + price(i), 0)), [chosen, currency]); // eslint-disable-line react-hooks/exhaustive-deps
   const ngnTotal = chosen.reduce((s, i) => s + i.amount, 0);
   const pickedServices = services.filter((i) => selected.includes(i.id)).length;
   const allChecked = pickedServices === services.length && services.length > 0;
@@ -95,6 +104,7 @@ export function PayfxCheckout({
       gateway, currency, items: selected,
     };
     if (!body.name.trim() || !/^\S+@\S+\.\S+$/.test(body.email)) { setError("Enter your name and a valid email."); return; }
+    if (invoiceMode) { await startInvoice({ ...body, gateway: "invoice_link" }); return; }
     if (!gatewayOk(gateway)) { setError("No payment method is available for this currency right now."); return; }
     setBusy(true); setStage("starting");
     // Stripe: check the card fields before creating the invoice.
@@ -124,6 +134,31 @@ export function PayfxCheckout({
       if (data.transfer) { setTransfer({ view: data.transfer, link: data.linkUrl }); setTransferOpen(true); setBusy(false); return; }
       setError(data.error || "Something went wrong."); setErrorLink(data.invoiceUrl ?? null);
     } catch {
+      setError("Network error. Please try again.");
+    }
+    setBusy(false);
+  }
+
+  /** Saves the invoice, then opens the service's invoice link in a new tab (one service) and shows the "I've paid" step. */
+  async function startInvoice(body: Record<string, unknown>) {
+    setBusy(true);
+    // Open the tab now, while we still have the click: browsers block pop-ups opened after a wait.
+    const tab = selected.length === 1 ? window.open("about:blank", "_blank") : null;
+    try {
+      const res = await fetch("/api/payfx/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (!data.invoiceLink) {
+        tab?.close();
+        setError(data.error || "Something went wrong. Please try again."); setBusy(false); return;
+      }
+      const urls = data.invoiceLink.payUrls as InvoiceOrder["payUrls"];
+      let opened = false;
+      if (tab && urls.length === 1) {
+        try { tab.opener = null; tab.location.href = urls[0].url; opened = true; } catch { tab.close(); }
+      }
+      setInvoiceOrder({ ...data.invoiceLink, opened });
+    } catch {
+      tab?.close();
       setError("Network error. Please try again.");
     }
     setBusy(false);
@@ -170,7 +205,7 @@ export function PayfxCheckout({
                       <span className="mt-0.5 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-white/10 dark:text-slate-300">{i.period}</span>
                       <span className="mt-1.5 block text-sm leading-6 text-slate-600 dark:text-slate-400">{i.purpose}</span>
                     </span>
-                    <span className="shrink-0 text-right font-semibold tabular-nums">{money(convert(i.amount))}</span>
+                    <span className="shrink-0 text-right font-semibold tabular-nums">{money(price(i))}</span>
                   </label>
                   {!single && (
                     <div className="border-t border-slate-100 px-5 py-2 text-right dark:border-white/10">
@@ -186,7 +221,22 @@ export function PayfxCheckout({
         </div>
   );
 
-  const formBlock = (
+  const formBlock = invoiceOrder ? (
+    <div className="card space-y-4 p-5 sm:p-6">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-semibold">Pay {money(total)}</h2>
+        <span className="text-xs text-slate-500">Invoice {invoiceOrder.invoiceNumber}</span>
+      </div>
+      <InvoicePayPanel
+        orderRef={invoiceOrder.ref} invoiceNumber={invoiceOrder.invoiceNumber} email={invoiceOrder.email} opened={invoiceOrder.opened}
+        lines={invoiceOrder.payUrls.map((p) => {
+          const i = items.find((x) => x.id === p.id);
+          return { id: p.id, name: i?.name ?? p.id, subtitle: i?.subtitle, amountLabel: i ? money(price(i)) : "", url: p.url };
+        })}
+        theme={theme ? { primary: theme.primary, ink: theme.ink, soft: theme.soft } : null}
+      />
+    </div>
+  ) : (
     <>
           <form onSubmit={pay} className="card space-y-5 p-5 sm:p-6" noValidate>
             <div className="space-y-3">
@@ -197,7 +247,7 @@ export function PayfxCheckout({
               <input name="company" className="input" placeholder="Company (optional)" autoComplete="organization" aria-label="Company" />
             </div>
 
-            <fieldset className="space-y-2">
+            {!invoiceMode && <fieldset className="space-y-2">
               <legend className="mb-2 font-semibold">Payment method</legend>
               {(Object.keys(GATEWAY_INFO) as (keyof typeof GATEWAY_INFO)[]).filter((g) => gateways[g].on && (gatewayOk(g) || !(takes("stripe") && (g === "flutterwave" || g === "paystack")))).map((g) => {
                 const info = GATEWAY_INFO[g];
@@ -214,9 +264,9 @@ export function PayfxCheckout({
                   </label>
                 );
               })}
-            </fieldset>
+            </fieldset>}
 
-            {gateway === "stripe" && gatewayOk("stripe") && gateways.stripe.publishableKey && (
+            {!invoiceMode && gateway === "stripe" && gatewayOk("stripe") && gateways.stripe.publishableKey && (
               <StripeCardFields ref={cardRef} publishableKey={gateways.stripe.publishableKey}
                 amount={Math.round(total * 100)} currency={currency.toLowerCase()}
                 theme={theme ? { primary: theme.primary } : null} />
@@ -256,7 +306,9 @@ export function PayfxCheckout({
             )}
             <button type="submit" className="btn btn-dark btn-lg w-full" disabled={busy || !selected.length || !ready}
               style={theme ? { backgroundColor: theme.primary, color: theme.ink } : undefined}>
-              {busy
+              {invoiceMode
+                ? busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Opening your invoice…</> : <><Lock className="h-4 w-4" /> Continue to pay {total > 0 ? money(total) : ""}</>
+                : busy
                 ? <><Loader2 className="h-4 w-4 animate-spin" /> {gateway === "transfer" ? "Preparing your invoice…" : stage === "confirming" ? (gateway === "stripe" ? "Processing payment…" : "Confirming your payment…") : stage === "form" ? "Complete payment in the card form…" : "Opening secure card form…"}</>
                 : <><Lock className="h-4 w-4" /> {gateway === "transfer" ? `Pay ${total > 0 ? money(total) : ""} by bank transfer` : `Pay ${total > 0 ? money(total) : "now"}`}</>}
             </button>
@@ -269,7 +321,9 @@ export function PayfxCheckout({
             )}
             <p className="flex items-start gap-2 text-xs text-slate-500">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-              You pay right here on this page. You get an invoice, and a receipt for each service with that service&apos;s logo the moment the payment is confirmed. Card details go straight to our payment partner, never to us.
+              {invoiceMode
+                ? "You pay by card on a secure invoice page that opens in a new tab, then let us know here. Once we confirm it, you get a receipt for each service with that service's logo."
+                : "You pay right here on this page. You get an invoice, and a receipt for each service with that service's logo the moment the payment is confirmed. Card details go straight to our payment partner, never to us."}
             </p>
           </form>
           {transfer && <TransferModal view={transfer.view} open={transferOpen} onClose={() => setTransferOpen(false)} />}

@@ -49,6 +49,8 @@ export default async function AdminOrderPage({ params, searchParams }: {
   if (!order) notFound();
   const paid = order.status === "paid";
   const transfer = order.transfer;
+  // Invoice-link orders reuse the transfer record: "submitted" means the customer says they've paid.
+  const byLink = order.gateway === "invoice_link";
   const [bank, receipts] = await Promise.all([
     getBankSettings(),
     Promise.all((transfer?.receipts ?? []).map(async (r) => ({ ...r, url: await receiptUrl(r.path) }))),
@@ -171,13 +173,33 @@ export default async function AdminOrderPage({ params, searchParams }: {
           {transfer && (
             <section className={`card ${transfer.status === "submitted" && !paid ? "ring-2 ring-sky-400" : ""}`}>
               <div className="flex items-start justify-between gap-2">
-                <h2 className="flex items-center gap-2 font-semibold"><Building2 className="h-4 w-4" /> Bank transfer</h2>
-                {paid || transfer.status === "confirmed" ? <Pill tone="green">Confirmed</Pill>
-                  : transfer.status === "submitted" ? <Pill tone="blue">Receipt to check</Pill>
-                  : transfer.status === "rejected" ? <Pill tone="red">Rejected</Pill>
-                  : <Pill tone="amber">No receipt yet</Pill>}
+                <h2 className="flex items-center gap-2 font-semibold">{byLink ? <><Receipt className="h-4 w-4" /> Invoice link payment</> : <><Building2 className="h-4 w-4" /> Bank transfer</>}</h2>
+                {paid || transfer.status === "confirmed" ? <Pill tone="green">{byLink ? "Approved" : "Confirmed"}</Pill>
+                  : transfer.status === "submitted" ? <Pill tone="blue">{byLink ? "Says paid: approve" : "Receipt to check"}</Pill>
+                  : transfer.status === "rejected" ? <Pill tone="red">{byLink ? "Not approved" : "Rejected"}</Pill>
+                  : <Pill tone="amber">{byLink ? "Not reported yet" : "No receipt yet"}</Pill>}
               </div>
-              <p className="mt-1 text-xs text-slate-500">To {bank.bank} {bank.accountNumber} · narration {order.invoiceNumber} · amount {money(order.total, order.currency)}</p>
+              {byLink ? (
+                <div className="mt-1 space-y-1 text-xs text-slate-500">
+                  <p>Paid on the invoice link{order.items.length > 1 ? "s" : ""} for {money(order.total, order.currency)}.{paid ? "" : " Check the payment in your Stripe dashboard before approving."}</p>
+                  {order.items.filter((l) => l.payUrl).map((l) => (
+                    <a key={l.id} href={l.payUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-brand-700 underline dark:text-lime-400"><ExternalLink className="h-3 w-3" /> {l.name} invoice</a>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-1 text-xs text-slate-500">To {bank.bank} {bank.accountNumber} · narration {order.invoiceNumber} · amount {money(order.total, order.currency)}</p>
+              )}
+              {byLink && (transfer.reports?.length ?? 0) > 0 && (
+                <ul className="mt-3 space-y-2">
+                  {transfer.reports!.slice().reverse().map((r) => (
+                    <li key={r.at} className="rounded-2xl bg-sky-50 p-3 text-xs text-sky-950 dark:bg-sky-950/40 dark:text-sky-100">
+                      <p className="font-semibold">Customer said &quot;I&apos;ve paid&quot; · {when2(r.at)}</p>
+                      {r.reference && <p className="mt-1">Reference: <code>{r.reference}</code></p>}
+                      {r.note && <p className="mt-1">“{r.note}”</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
 
               {receipts.length > 0 ? (
                 <ul className="mt-3 space-y-3">
@@ -199,11 +221,32 @@ export default async function AdminOrderPage({ params, searchParams }: {
                     </li>
                   ))}
                 </ul>
-              ) : <p className="mt-3 text-sm text-slate-500">The customer chose bank transfer but hasn&apos;t uploaded a receipt yet.</p>}
+              ) : byLink ? null : <p className="mt-3 text-sm text-slate-500">The customer chose bank transfer but hasn&apos;t uploaded a receipt yet.</p>}
+              {byLink && !paid && transfer.status === "awaiting_receipt" && <p className="mt-3 text-sm text-slate-500">The customer hasn&apos;t said they&apos;ve paid yet. If you can see the payment in Stripe, you can approve it anyway.</p>}
 
               {transfer.status === "rejected" && transfer.rejectedReason && <p className="mt-3 text-xs text-red-700 dark:text-red-300">Rejected: {transfer.rejectedReason}</p>}
 
-              {!paid && receipts.length > 0 && (
+              {!paid && byLink && (
+                <div className="mt-4 space-y-3 border-t border-slate-100 pt-4 dark:border-white/10">
+                  <ConfirmForm action={confirmTransferAction} message={`Approve the payment of ${money(order.total, order.currency)}? The order becomes paid and ${order.customer.email} is emailed a receipt for each service.`} className="space-y-2">
+                    <input type="hidden" name="ref" value={order.ref} />
+                    <input name="reference" className="input" placeholder="Stripe payment or receipt number (optional)" maxLength={120} />
+                    <button className="btn btn-dark btn-sm w-full"><CheckCircle2 className="h-4 w-4" /> Approve payment and send receipts</button>
+                  </ConfirmForm>
+                  {transfer.status === "submitted" && (
+                    <details>
+                      <summary className="cursor-pointer text-sm text-red-700 dark:text-red-300">Not paid? Don&apos;t approve</summary>
+                      <ConfirmForm action={rejectTransferAction} message="Mark this as not paid? The customer will be emailed." className="mt-2 space-y-2">
+                        <input type="hidden" name="ref" value={order.ref} />
+                        <input name="reason" className="input" placeholder="Reason, e.g. no payment on the invoice yet" maxLength={300} />
+                        <button className="btn btn-sm w-full border border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"><XCircle className="h-4 w-4" /> Not paid</button>
+                      </ConfirmForm>
+                    </details>
+                  )}
+                </div>
+              )}
+
+              {!paid && !byLink && receipts.length > 0 && (
                 <div className="mt-4 space-y-3 border-t border-slate-100 pt-4 dark:border-white/10">
                   <p className="text-xs text-slate-600 dark:text-slate-300">Check your {bank.bank} account for a credit of <strong>{money(order.total, order.currency)}</strong> before confirming.</p>
                   <ConfirmForm action={confirmTransferAction} message={`Confirm you received ${money(order.total, order.currency)} in ${bank.bank}? The order becomes paid and the customer gets their receipt.`} className="space-y-2">
@@ -227,7 +270,7 @@ export default async function AdminOrderPage({ params, searchParams }: {
           {!paid && (
             <section className="card">
               <h2 className="font-semibold">Payment link</h2>
-              <p className="mt-1 text-xs text-slate-500">{linkExpired(order) ? "This link has expired." : "Send this to the customer to pay " + (order.gateway === "transfer" ? "by bank transfer" : "with " + (order.gateway === "paystack" ? "Paystack" : "Flutterwave")) + "."}</p>
+              <p className="mt-1 text-xs text-slate-500">{linkExpired(order) ? "This link has expired." : "Send this to the customer to pay " + (order.gateway === "transfer" ? "by bank transfer" : byLink ? "on the invoice link and tell you when they have" : "with " + (order.gateway === "paystack" ? "Paystack" : order.gateway === "stripe" ? "a card" : "Flutterwave")) + "."}</p>
               <div className="mt-3">
                 <ShareLink compact url={`${base}/checkout/link/${order.ref}`} text={`Hello ${order.customer.name.split(" ")[0]}, here is your ${site.name} payment link for ${money(order.total, order.currency)} (invoice ${order.invoiceNumber}):`} />
               </div>
@@ -239,13 +282,19 @@ export default async function AdminOrderPage({ params, searchParams }: {
             <div className="mt-3 grid gap-2">
               <a href={`/checkout/invoice/${order.ref}`} target="_blank" rel="noreferrer" className="btn btn-outline btn-sm justify-start"><ExternalLink className="h-4 w-4" /> Customer invoice page</a>
               <a href={pdf("doc=invoice&brand=webpurchase")} className="btn btn-outline btn-sm justify-start"><FileText className="h-4 w-4" /> Invoice PDF</a>
-              {paid && <a href={pdf("doc=receipt&brand=webpurchase")} className="btn btn-outline btn-sm justify-start"><Download className="h-4 w-4" /> Receipt PDF</a>}
+              {paid && order.items.map((l) => (
+                <a key={l.id} href={pdf(`doc=receipt&brand=item&item=${encodeURIComponent(l.id)}`)} className="btn btn-dark btn-sm h-auto min-w-0 justify-start whitespace-normal py-2 text-left">
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-white" dangerouslySetInnerHTML={{ __html: logoSvg(l.logo in LOGOS ? l.logo : "other", { size: 14 }) }} />
+                  Receipt: {l.name}{l.subtitle ? ` (${l.subtitle})` : ""}
+                </a>
+              ))}
+              {paid && order.items.length > 1 && <a href={pdf("doc=receipt&brand=webpurchase")} className="btn btn-outline btn-sm justify-start"><Download className="h-4 w-4" /> Receipt PDF (whole order)</a>}
             </div>
           </section>
 
           <section className="card space-y-3">
             <h2 className="font-semibold">Actions</h2>
-            {!paid && order.gateway !== "transfer" && (
+            {!paid && order.gateway !== "transfer" && !byLink && (
               <form action={verifyOrderAction}>
                 <input type="hidden" name="ref" value={order.ref} />
                 <SubmitButton className="btn btn-dark btn-sm w-full" pendingText="Checking…"><RefreshCw className="h-4 w-4" /> Check payment with {gatewayName(order.gateway)}</SubmitButton>
@@ -266,13 +315,14 @@ export default async function AdminOrderPage({ params, searchParams }: {
             )}
           </section>
 
-          {!paid && transfer?.status !== "submitted" && (
+          {!paid && !byLink && transfer?.status !== "submitted" && (
             <section className="card">
               <h2 className="font-semibold">Record a payment</h2>
               <p className="mt-1 text-xs text-slate-500">If the customer paid outside the gateway, e.g. by bank transfer.</p>
               <ConfirmForm action={markPaidAction} message="Mark this order as paid? The customer's receipt becomes available." className="mt-3 space-y-3">
                 <input type="hidden" name="ref" value={order.ref} />
                 <select name="method" className="input" defaultValue="bank_transfer" aria-label="Payment method">
+                  <option value="stripe_invoice">Stripe invoice</option>
                   <option value="bank_transfer">Bank transfer</option>
                   <option value="cash">Cash</option>
                   <option value="pos">POS</option>

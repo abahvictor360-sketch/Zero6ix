@@ -10,6 +10,7 @@ import { GATEWAYS, gatewayStatus } from "@/lib/payfx/gateways";
 import { storeConfigured } from "@/lib/payfx/store";
 import { PayfxCheckout } from "./payfx-checkout";
 import { serviceTheme } from "@/lib/payfx/theme";
+import { getInvoiceLinks, linkFor } from "@/lib/payfx/invoice-links";
 
 // Private payment page: not in the menu, sitemap or search results.
 const META: Metadata = {
@@ -32,9 +33,15 @@ export const dynamic = "force-dynamic";
 
 export default async function PayfxPage({ searchParams }: { searchParams: Promise<{ item?: string }> }) {
   const { item } = await searchParams;
-  const [{ items: products }, rateInfo, bank, gw] = await Promise.all([getProducts(), getRateInfo(), getBankSettings(), gatewayStatus()]);
+  const [{ items: allProducts }, rateInfo, bank, gw, invoiceLinks] = await Promise.all([getProducts(), getRateInfo(), getBankSettings(), gatewayStatus(), getInvoiceLinks()]);
   const usdRate = rateInfo.rate;
-  const items = products.map((i) => ({ ...i, logoSvg: logoSvg(i.logo), logoTitle: LOGOS[i.logo].title }));
+  // Pay by invoice link: only services that have a link can be paid here.
+  const invoiceMode = invoiceLinks.enabled;
+  const products = invoiceMode ? allProducts.filter((i) => linkFor(invoiceLinks, i.id)) : allProducts;
+  const items = products.map((i) => ({
+    ...i, logoSvg: logoSvg(i.logo), logoTitle: LOGOS[i.logo].title,
+    ...(invoiceMode && linkFor(invoiceLinks, i.id)?.amountUsd ? { usd: linkFor(invoiceLinks, i.id)!.amountUsd } : {}),
+  }));
   const single = items.find((i) => i.id === item) ?? null;
 
   if (!items.length) {
@@ -73,6 +80,7 @@ export default async function PayfxPage({ searchParams }: { searchParams: Promis
       ready={storeConfigured()}
       theme={single ? serviceTheme(single.logo) : null}
       usdOnly={gw.stripe.on}
+      invoiceMode={invoiceMode}
     />
     </>
   );

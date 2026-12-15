@@ -16,7 +16,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ref
     switch (r.kind) {
       case "paid": return NextResponse.json({ paid: true, receiptUrl: receiptPage(order) });
       case "expired": return NextResponse.json({ error: "This payment link has expired. Please contact us for a new one." }, { status: 410 });
-      case "transfer": return NextResponse.json({ redirect: `/checkout/link/${order.ref}?pay=transfer` });
+      case "transfer": return NextResponse.json({ redirect: `/checkout/link/${order.ref}${order.gateway === "transfer" ? "?pay=transfer" : ""}` });
       case "unavailable": return NextResponse.json({ error: "Card payment is not available right now. Please contact us." }, { status: 503 });
       default: return NextResponse.json({ inline: r.inline, checkoutUrl: r.hostedUrl });
     }

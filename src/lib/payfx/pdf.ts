@@ -131,12 +131,12 @@ export async function renderPayfxDocument(order: PayfxOrder, opts: { kind: DocKi
       ? [
           `Receipt date: ${dateStr(order.paidAt)}`,
           `Invoice: ${documentNumber(order, "invoice", order.items.length > 1 ? itemIndex : undefined)}`,
-          `Paid via: ${gatewayName(order.gateway)}${order.channel ? ` (${order.channel})` : ""}`,
+          `Paid via: ${gatewayName(order.gateway)}${order.channel && order.channel !== gatewayName(order.gateway) ? ` (${order.channel})` : ""}`,
           ...(order.transactionId ? [`Transaction ID: ${order.transactionId}`] : []),
         ]
       : [
           `Issued: ${dateStr(order.createdAt)}`,
-          `Payment: ${gatewayName(order.gateway)}${order.channel ? ` (${order.channel})` : ""}`,
+          `Payment: ${gatewayName(order.gateway)}${order.channel && order.channel !== gatewayName(order.gateway) ? ` (${order.channel})` : ""}`,
           paid ? `Paid: ${dateStr(order.paidAt)}` : "Status: awaiting payment",
           ...(order.transactionId ? [`Transaction ID: ${order.transactionId}`] : []),
         ];
@@ -176,7 +176,7 @@ export async function renderPayfxDocument(order: PayfxOrder, opts: { kind: DocKi
     const billed = [order.customer.name, order.customer.company, order.customer.email, order.customer.phone].filter(Boolean);
     const details = [
       `Invoice: ${documentNumber(order, "invoice", order.items.length > 1 ? itemIndex : undefined)}`,
-      ...(receipt || paid ? [`Method: ${gatewayName(order.gateway)}${order.channel ? ` (${order.channel})` : ""}`] : []),
+      ...(receipt || paid ? [`Method: ${gatewayName(order.gateway)}${order.channel && order.channel !== gatewayName(order.gateway) ? ` (${order.channel})` : ""}`] : []),
       ...(order.transactionId ? [`Transaction ID: ${order.transactionId}`] : []),
       ...(order.items.length > 1 ? [`Part of order ${documentNumber(order, opts.kind)}`] : []),
     ];

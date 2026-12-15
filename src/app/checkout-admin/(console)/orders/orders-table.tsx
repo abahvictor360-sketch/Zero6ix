@@ -5,7 +5,7 @@ import { EmptyState, Pill } from "@/components/ui";
 
 function StatusPill({ o }: { o: OrderSummary }) {
   if (o.status === "paid") return <Pill tone="green">Paid</Pill>;
-  if (o.transfer?.status === "submitted") return <Pill tone="blue">Receipt to check</Pill>;
+  if (o.transfer?.status === "submitted") return <Pill tone="blue">{o.gateway === "invoice_link" ? "Says paid: approve" : "Receipt to check"}</Pill>;
   return <Pill tone="amber">Pending</Pill>;
 }
 

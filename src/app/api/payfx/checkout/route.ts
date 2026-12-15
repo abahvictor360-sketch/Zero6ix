@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { CURRENCIES, convert, gatewayName, round2, type CurrencyCode } from "@/lib/payfx/catalog";
+import { CURRENCIES, convert, gatewayName, money, round2, type CurrencyCode } from "@/lib/payfx/catalog";
 import { getProductsById } from "@/lib/payfx/products";
 import { GATEWAYS, gatewayStatus, type GatewayId } from "@/lib/payfx/gateways";
 import { cardSpec } from "@/lib/payfx/inline";
@@ -8,6 +8,9 @@ import { siteBase } from "@/lib/payfx/orders";
 import { getUsdRate } from "@/lib/payfx/settings";
 import { getBankSettings, transferAvailable, TRANSFER_OFFERED } from "@/lib/payfx/transfer";
 import { toTransferView } from "@/lib/payfx/transfer-view";
+import { getInvoiceLinks, linkFor } from "@/lib/payfx/invoice-links";
+import { sendEmail } from "@/lib/email";
+import { publicSiteUrl } from "@/lib/payfx/site-url";
 
 export const dynamic = "force-dynamic";
 
@@ -29,14 +32,18 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const name = String(body.name ?? "").trim();
   const email = String(body.email ?? "").trim().toLowerCase();
-  const gateway = String(body.gateway ?? "") as GatewayId | "transfer";
+  // "Pay by invoice link" on: card gateways are off; every service is paid on its own invoice link, in US dollars.
+  const invoiceLinks = await getInvoiceLinks();
+  const gateway = (invoiceLinks.enabled ? "invoice_link" : String(body.gateway ?? "")) as GatewayId | "transfer" | "invoice_link";
   // With Stripe on, checkout charges in US dollars only.
   const stripeOn = (await gatewayStatus()).stripe.on;
-  const currency: CurrencyCode = stripeOn || body.currency === "USD" ? "USD" : "NGN";
+  const currency: CurrencyCode = invoiceLinks.enabled || stripeOn || body.currency === "USD" ? "USD" : "NGN";
 
   if (!name || !/^\S+@\S+\.\S+$/.test(email)) return NextResponse.json({ error: "Enter your name and a valid email." }, { status: 400 });
   const bank = await getBankSettings();
-  if (gateway === "transfer") {
+  if (gateway === "invoice_link") {
+    // Checked per item below.
+  } else if (gateway === "transfer") {
     if (!TRANSFER_OFFERED || !transferAvailable(bank)) return NextResponse.json({ error: "Bank transfer is not available right now. Please choose another payment method." }, { status: 400 });
     if (currency !== "NGN") return NextResponse.json({ error: "Bank transfer is in Naira only. Switch the currency to NGN." }, { status: 400 });
   } else {
@@ -53,9 +60,19 @@ export async function POST(request: Request) {
   const [ITEMS_BY_ID, usdRate] = await Promise.all([getProductsById(), getUsdRate()]);
   const ids = [...new Set(Array.isArray(body.items) ? body.items.map(String) : [])].filter((id) => ITEMS_BY_ID.has(id));
   if (!ids.length) return NextResponse.json({ error: "Select at least one item." }, { status: 400 });
+  if (gateway === "invoice_link" && ids.some((id) => !linkFor(invoiceLinks, id))) {
+    return NextResponse.json({ error: "One of these services can't be paid online right now. Please contact us." }, { status: 400 });
+  }
   const lines = ids.map((id) => {
     const i = ITEMS_BY_ID.get(id)!;
-    return { id, name: i.name, subtitle: i.subtitle, period: i.period, purpose: i.purpose, amount: convert(i.amount, currency, usdRate), ngnAmount: i.amount, logo: i.logo };
+    const link = gateway === "invoice_link" ? linkFor(invoiceLinks, id) : null;
+    // An invoice link charges a fixed amount: the order (and receipt) uses that amount when it's set.
+    const amount = link?.amountUsd ?? convert(i.amount, currency, usdRate);
+    return {
+      id, name: i.name, subtitle: i.subtitle, period: i.period, purpose: i.purpose,
+      amount, ngnAmount: link?.amountUsd ? Math.round(link.amountUsd * usdRate) : i.amount, logo: i.logo,
+      ...(link ? { payUrl: link.url } : {}),
+    };
   });
 
   const ref = newOrderRef();
@@ -79,7 +96,9 @@ export async function POST(request: Request) {
       ngnTotal: lines.reduce((s, l) => s + l.ngnAmount, 0),
       createdAt: new Date().toISOString(),
       source: "webpurchase.app/checkout",
-      ...(gateway === "transfer"
+      ...(gateway === "invoice_link"
+        ? { transfer: { status: "awaiting_receipt" as const, receipts: [] } }
+        : gateway === "transfer"
         ? { transfer: { status: "awaiting_receipt" as const, dueAt: new Date(Date.now() + bank.windowMinutes * 60_000).toISOString(), receipts: [] } }
         : {}),
     });
@@ -89,6 +108,35 @@ export async function POST(request: Request) {
   }
 
   const invoiceUrl = `/checkout/invoice/${order.ref}`;
+  if (gateway === "invoice_link") {
+    // So the customer can come back and tell us they've paid.
+    try {
+      const site = await publicSiteUrl();
+      const what = order.items.map((l) => l.name + (l.subtitle ? ` (${l.subtitle})` : "")).join(", ");
+      await sendEmail({
+        to: order.customer.email,
+        subject: `Your invoice ${order.invoiceNumber}: ${what}`,
+        heading: `Hello ${order.customer.name.split(" ")[0] || "there"}`,
+        paragraphs: [
+          `Here is your invoice ${order.invoiceNumber} for ${what}: ${money(order.total, order.currency)}.`,
+          "Pay it on the invoice page, then open the link below and tap \"I've paid\". We'll confirm your payment and email your receipt.",
+        ],
+        cta: { label: "Pay or tell us you've paid", url: `${site}/checkout/link/${order.ref}` },
+      });
+    } catch (e) {
+      console.error("[payfx] invoice email failed", e);
+    }
+    return NextResponse.json({
+      invoiceLink: {
+        ref: order.ref,
+        invoiceNumber: order.invoiceNumber,
+        email: order.customer.email,
+        payUrls: order.items.map((l) => ({ id: l.id, url: l.payUrl! })),
+      },
+      invoiceUrl,
+      linkUrl: `/checkout/link/${order.ref}`,
+    });
+  }
   if (gateway === "transfer") {
     return NextResponse.json({ transfer: toTransferView(order, bank), invoiceUrl, linkUrl: `/checkout/link/${order.ref}?pay=transfer` });
   }

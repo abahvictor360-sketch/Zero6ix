@@ -15,6 +15,8 @@ import { toTransferView } from "@/lib/payfx/transfer-view";
 import { TransferButton } from "@/components/payfx/transfer-modal";
 import { customerGateways, usableGateways } from "@/lib/payfx/gateways";
 import { InlinePayButton } from "@/components/payfx/inline-pay-button";
+import { InvoicePayPanel } from "@/components/payfx/invoice-pay-panel";
+import { getInvoiceLinks } from "@/lib/payfx/invoice-links";
 
 export const metadata: Metadata = {
   title: "Payment request",
@@ -39,8 +41,10 @@ export default async function PaymentLinkPage({ params, searchParams }: { params
   const canTransfer = !paid && !expired && order.currency === "NGN" && (TRANSFER_OFFERED || order.gateway === "transfer") && transferAvailable(bank);
   // Every card gateway that's connected and takes this invoice's currency; the invoice's own gateway first.
   const cardGateways = customerGateways(await usableGateways(order.currency));
-  const canCard = !paid && !expired && cardGateways.length > 0;
-  const awaiting = !paid && order.transfer?.status === "submitted";
+  // Invoice-link orders are paid on each service's invoice link; with invoice links on, card gateways are off.
+  const byInvoiceLink = order.gateway === "invoice_link";
+  const canCard = !paid && !expired && !byInvoiceLink && !(await getInvoiceLinks()).enabled && cardGateways.length > 0;
+  const awaiting = !paid && !byInvoiceLink && order.transfer?.status === "submitted";
 
   return (
     <section className="container max-w-xl py-10 sm:py-14">
@@ -116,7 +120,15 @@ export default async function PaymentLinkPage({ params, searchParams }: { params
             />
           )}
 
-          {!paid && !expired && (
+          {!paid && !expired && byInvoiceLink && (
+            <InvoicePayPanel
+              orderRef={order.ref} invoiceNumber={order.invoiceNumber} email={order.customer.email}
+              reported={order.transfer?.status === "submitted"}
+              lines={order.items.filter((l) => l.payUrl).map((l) => ({ id: l.id, name: l.name, subtitle: l.subtitle, amountLabel: money(l.amount, order.currency), url: l.payUrl! }))}
+            />
+          )}
+
+          {!paid && !expired && !byInvoiceLink && (
             <div className="space-y-3">
               {canCard && (
                 <>

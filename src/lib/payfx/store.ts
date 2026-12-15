@@ -21,6 +21,8 @@ export interface PayfxLine {
   amount: number;     // in the order currency
   ngnAmount: number;
   logo: LogoKey;
+  /** Pay-by-invoice-link orders: the ready-made invoice this service is paid on. */
+  payUrl?: string;
 }
 
 export interface TransferReceipt {
@@ -34,12 +36,17 @@ export interface TransferReceipt {
 }
 
 export interface TransferInfo {
-  /** "awaiting_receipt": chose transfer, nothing uploaded; "submitted": receipt waiting for the admin. */
+  /**
+   * Also used for invoice-link orders: "awaiting_receipt" = not reported yet,
+   * "submitted" = the customer says they've paid and an admin needs to approve.
+   * "awaiting_receipt": chose transfer, nothing uploaded; "submitted": receipt waiting for the admin. */
   status: "awaiting_receipt" | "submitted" | "rejected" | "confirmed";
   /** End of the countdown shown to the customer. */
   dueAt?: string;
   receipts: TransferReceipt[];
   rejectedReason?: string;
+  /** Invoice-link orders: each time the customer said "I've paid" (with an optional reference or note). */
+  reports?: { at: string; reference?: string; note?: string }[];
   reviewedBy?: string;
   reviewedAt?: string;
 }
@@ -48,7 +55,7 @@ export interface PayfxOrder {
   ref: string;
   invoiceNumber: string;
   status: "pending" | "paid";
-  gateway: "stripe" | "flutterwave" | "paystack" | "transfer";
+  gateway: "stripe" | "flutterwave" | "paystack" | "transfer" | "invoice_link";
   /** Stripe PaymentIntent for the current attempt. */
   stripeIntent?: string;
   payRef: string;

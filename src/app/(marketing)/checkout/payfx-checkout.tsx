@@ -122,7 +122,7 @@ export function PayfxCheckout({
 
   return (
     <>
-      {theme && single ? <ServiceHero item={items[0]} theme={theme} rate={rate} live={Boolean(liveRate)} onFind={() => findRef.current?.showModal()} /> : (
+      {theme && single ? <ServiceHero item={items[0]} theme={theme} /> : (
       <section className="bg-brand-900 py-10 text-white dark:bg-[#06140f] sm:py-14">
         <div className="container">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -192,21 +192,6 @@ export function PayfxCheckout({
               );
             })}
           </ul>
-          {single && (
-            <ol className="mt-6 grid gap-3 sm:grid-cols-3">
-              {[
-                ["Enter your details", "Name and email, so we can send your receipt."],
-                ["Pay on this page", "A secure card form opens right here. Card, bank transfer or USSD."],
-                [`Get your ${items[0].name} receipt`, "Generated instantly with the service's logo, and emailed to you."],
-              ].map(([t, d], n) => (
-                <li key={t} className="rounded-2xl border border-slate-200 p-4 dark:border-white/10" style={theme ? { backgroundColor: theme.soft, borderColor: `${theme.primary}33` } : undefined}>
-                  <span className="grid h-7 w-7 place-items-center rounded-full text-sm font-bold" style={theme ? { backgroundColor: theme.primary, color: theme.ink } : undefined}>{n + 1}</span>
-                  <p className="mt-2 text-sm font-semibold text-slate-900">{t}</p>
-                  <p className="mt-0.5 text-xs text-slate-600">{d}</p>
-                </li>
-              ))}
-            </ol>
-          )}
         </div>
 
         <aside className="lg:sticky lg:top-24 lg:self-start">
@@ -257,7 +242,7 @@ export function PayfxCheckout({
                 <span className="text-white/70">Total</span>
                 <strong className="text-2xl tabular-nums text-lime-400" style={theme ? { color: theme.deepInk } : undefined}>{money(total)}</strong>
               </div>
-              {total > 0 && (
+              {total > 0 && !single && (
                 <p className="mt-1 text-right text-xs text-white/60">
                   ≈ {currency === "NGN" ? money(convert(ngnTotal, "USD"), "USD") : money(ngnTotal, "NGN")}
                 </p>
@@ -308,32 +293,19 @@ export function PayfxCheckout({
   );
 }
 
-/** Header for a single service's pay page, in that service's own colours. */
-function ServiceHero({ item, theme, rate, live, onFind }: { item: Item; theme: ServiceTheme; rate: number; live: boolean; onFind: () => void }) {
+/** Header for a single service's pay page: only that service's branding, in its own colours. */
+function ServiceHero({ item, theme }: { item: Item; theme: ServiceTheme }) {
   return (
-    <section className="relative overflow-hidden py-10 sm:py-14" style={{ background: `linear-gradient(135deg, ${theme.deep} 0%, ${theme.deep} 45%, ${theme.primary} 140%)`, color: theme.deepInk }}>
+    <section className="relative overflow-hidden py-12 sm:py-16" style={{ background: `linear-gradient(135deg, ${theme.deep} 0%, ${theme.deep} 45%, ${theme.primary} 140%)`, color: theme.deepInk }}>
       <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full opacity-25 blur-3xl" style={{ backgroundColor: theme.primary }} />
       <div className="container relative">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/checkout" className="inline-flex items-center gap-1 text-sm opacity-75 hover:opacity-100"><ArrowLeft className="h-4 w-4" /> All services</Link>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={onFind} className="btn btn-sm border border-white/30 bg-white/10 hover:bg-white/20" style={{ color: theme.deepInk }}><FileSearch className="h-4 w-4" /> Find my invoice</button>
-            <Link href="/account" className="btn btn-sm border border-white/30 bg-white/10 hover:bg-white/20" style={{ color: theme.deepInk }}>My services</Link>
-          </div>
-        </div>
-        <div className="mt-7 flex flex-col gap-5 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
           <span className="grid h-20 w-20 shrink-0 place-items-center rounded-3xl bg-white shadow-lg ring-4" style={{ ["--tw-ring-color" as string]: `${theme.primary}55` }}
             title={item.logoTitle} dangerouslySetInnerHTML={{ __html: item.logoSvg.replace(/width="24" height="24"/, 'width="44" height="44"') }} />
           <div className="min-w-0">
-            <p className="text-sm font-semibold uppercase tracking-wider opacity-80">{item.subtitle ?? item.logoTitle}</p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">Pay for {item.name}</h1>
-            <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
-              <span className="rounded-full px-3 py-1" style={{ backgroundColor: theme.primary, color: theme.ink }}>{item.period}</span>
-              <span className="rounded-full bg-white/10 px-3 py-1 ring-1 ring-white/20">
-                {live ? "Live rate · " : ""}US$1 = ₦{rate.toLocaleString("en-US")}
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 ring-1 ring-white/20"><Lock className="h-3 w-3" /> Pay on this page</span>
-            </div>
+            {item.subtitle && <p className="text-sm font-semibold uppercase tracking-wider opacity-80">{item.subtitle}</p>}
+            <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">{item.name}</h1>
+            <span className="mt-3 inline-block rounded-full px-3 py-1 text-xs font-semibold" style={{ backgroundColor: theme.primary, color: theme.ink }}>{item.period}</span>
           </div>
         </div>
         <p className="mt-5 max-w-2xl opacity-80">{item.purpose}</p>

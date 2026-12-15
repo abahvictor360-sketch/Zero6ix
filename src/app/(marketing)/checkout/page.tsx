@@ -12,12 +12,22 @@ import { PayfxCheckout } from "./payfx-checkout";
 import { serviceTheme } from "@/lib/payfx/theme";
 
 // Private payment page: not in the menu, sitemap or search results.
-export const metadata: Metadata = {
+const META: Metadata = {
   title: "Checkout",
   description: "Select the services you are paying for, then pay with Flutterwave or Paystack.",
   robots: { index: false, follow: false, googleBot: { index: false, follow: false } },
   alternates: { canonical: null },
 };
+
+/** A single service's page carries that service's name and logo in the browser tab. */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ item?: string }> }): Promise<Metadata> {
+  const { item } = await searchParams;
+  if (!item) return META;
+  const one = (await getProducts()).items.find((i) => i.id === item);
+  if (!one) return META;
+  const icon = `data:image/svg+xml,${encodeURIComponent(logoSvg(one.logo, { size: 64 }))}`;
+  return { ...META, title: { absolute: `${one.name}${one.subtitle ? ` ${one.subtitle}` : ""}: payment` }, icons: { icon, shortcut: icon, apple: icon } };
+}
 export const dynamic = "force-dynamic";
 
 export default async function PayfxPage({ searchParams }: { searchParams: Promise<{ item?: string }> }) {
@@ -42,6 +52,9 @@ export default async function PayfxPage({ searchParams }: { searchParams: Promis
   }
 
   return (
+    <>
+    {/* A service's own page shows only that service's branding: no site menu, footer or contact bubble. */}
+    {single && <style>{"[data-site-chrome]{display:none!important}"}</style>}
     <PayfxCheckout
       items={single ? [single] : items}
       single={Boolean(single)}
@@ -56,5 +69,6 @@ export default async function PayfxPage({ searchParams }: { searchParams: Promis
       ready={storeConfigured()}
       theme={single ? serviceTheme(single.logo) : null}
     />
+    </>
   );
 }

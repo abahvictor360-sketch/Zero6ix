@@ -30,7 +30,7 @@ insert into public.payfx_products (id, name, subtitle, period, purpose, amount_n
   ('apple-developer', 'Apple Developer account', null, '12 months', 'Yearly membership that lets Xtend be listed on the App Store for iPhone users.', 155000, 'apple', false, 30),
   ('supabase-addon', 'Supabase add-on', null, '12 months', 'Extra database capacity for X Metrics records: supply, stock, sales, expiry dates and photos.', 163800, 'supabase', false, 60),
   ('vps-upgrade', 'VPS upgrade', 'Hostinger', '24 months', 'More memory and disk space on the server to handle X Metrics reports and data exports.', 163800, 'hostinger', false, 70),
-  ('daily-backup', 'Cloudflare R2', 'Daily backup', '12 months', 'Encrypted daily copy of all company data on Cloudflare R2, kept off the main server for quick recovery.', 123800, 'cloudflare', false, 80),
+  ('daily-backup', 'Hostinger', 'Daily backup', '12 months', 'Automatic daily backups of the server and all company data with Hostinger, for quick recovery if anything goes wrong.', 123800, 'hostinger', false, 80),
   ('monitoring', 'Sentry', 'Error and uptime monitoring', '6 months', '24/7 error tracking and uptime checks on every app with Sentry, with instant alerts to the admin when something fails or goes down.', 110150, 'sentry', false, 90)
 -- Seed only: never overwrite edits made in the admin.
 on conflict (id) do nothing;

@@ -10,10 +10,10 @@ type Theme = { primary: string; ink: string; soft: string } | null;
  * (2) tell us you've paid. An admin approves it and the receipts are emailed.
  */
 export function InvoicePayPanel({
-  orderRef, invoiceNumber, email, lines, reported = false, opened = false, theme = null,
+  orderRef, invoiceNumber, email, lines, reported = false, opened = false, theme = null, step2Only = false,
 }: {
   orderRef: string; invoiceNumber: string; email: string; lines: InvoicePayLine[];
-  reported?: boolean; opened?: boolean; theme?: Theme;
+  reported?: boolean; opened?: boolean; theme?: Theme; step2Only?: boolean;
 }) {
   const [state, setState] = useState<"form" | "sending" | "done">(reported ? "done" : "form");
   const [message, setMessage] = useState<string | null>(null);
@@ -46,7 +46,7 @@ export function InvoicePayPanel({
 
   return (
     <div className="space-y-5">
-      <div>
+      {!step2Only && <div>
         <p className="flex items-center gap-2 font-semibold">{step(1)} Pay the invoice</p>
         {opened && state !== "done" && (
           <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">The invoice opened in a new tab. Pay it there, then come back here. If it didn&apos;t open, use the button below.</p>
@@ -61,10 +61,10 @@ export function InvoicePayPanel({
           ))}
         </div>
         <p className="mt-2 text-xs text-slate-500">You pay by card on the secure invoice page. Invoice {invoiceNumber}.</p>
-      </div>
+      </div>}
 
-      <div className="border-t border-slate-100 pt-5 dark:border-white/10">
-        <p className="flex items-center gap-2 font-semibold">{step(2)} Let us know you&apos;ve paid</p>
+      <div className={step2Only ? "" : "border-t border-slate-100 pt-5 dark:border-white/10"}>
+        <p className="flex items-center gap-2 font-semibold">{step2Only ? null : step(2)} Let us know you&apos;ve paid</p>
         {state === "done" ? (
           <div className="mt-3 flex items-start gap-3 rounded-2xl bg-emerald-50 p-4 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />

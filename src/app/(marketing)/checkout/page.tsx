@@ -41,6 +41,7 @@ export default async function PayfxPage({ searchParams }: { searchParams: Promis
   const items = products.map((i) => ({
     ...i, logoSvg: logoSvg(i.logo), logoTitle: LOGOS[i.logo].title,
     ...(invoiceMode && linkFor(invoiceLinks, i.id)?.amountUsd ? { usd: linkFor(invoiceLinks, i.id)!.amountUsd } : {}),
+    ...(invoiceMode && linkFor(invoiceLinks, i.id) ? { payUrl: linkFor(invoiceLinks, i.id)!.url, payLabel: linkFor(invoiceLinks, i.id)!.label || `${i.name}${i.subtitle ? ` ${i.subtitle.toLowerCase()}` : ""}` } : {}),
   }));
   const single = items.find((i) => i.id === item) ?? null;
 

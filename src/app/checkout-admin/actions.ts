@@ -649,7 +649,8 @@ export async function saveInvoiceLinksAction(_: ActionState | null, form: FormDa
     const rawAmount = String(form.get(`amount:${id}`) ?? "").trim();
     const amountUsd = rawAmount ? cleanInvoiceAmount(rawAmount.replace(/[$,\s]/g, "")) : undefined;
     if (rawAmount && !amountUsd) { fieldErrors[`amount:${id}`] = ["Enter an amount in US dollars, e.g. 90.70"]; continue; }
-    links[id] = { url, ...(amountUsd ? { amountUsd } : {}) };
+    const { DEFAULT_INVOICE_LINKS } = await import("@/lib/payfx/invoice-links");
+    links[id] = { url, ...(amountUsd ? { amountUsd } : {}), ...(DEFAULT_INVOICE_LINKS.links[id]?.label ? { label: DEFAULT_INVOICE_LINKS.links[id].label } : {}) };
   }
   if (Object.keys(fieldErrors).length) return { error: "Please fix the highlighted fields.", fieldErrors };
   if (enabled && !Object.keys(links).length) return { error: "Add at least one invoice link, or switch invoice links off." };

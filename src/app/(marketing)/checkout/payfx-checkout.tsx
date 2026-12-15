@@ -12,7 +12,7 @@ import { StripeCardFields, type CardFieldsHandle, type StripeSpec } from "@/comp
 import { InvoicePayPanel } from "@/components/payfx/invoice-pay-panel";
 
 /** usd: the fixed amount of the service's invoice link, when set. */
-type Item = PayfxItem & { logoSvg: string; logoTitle: string; usd?: number };
+type Item = PayfxItem & { logoSvg: string; logoTitle: string; usd?: number; payUrl?: string; payLabel?: string };
 type InvoiceOrder = { ref: string; invoiceNumber: string; email: string; payUrls: { id: string; url: string }[]; opened: boolean };
 type Currencies = Record<CurrencyCode, { code: CurrencyCode; symbol: string; perNgn: number }>;
 type GatewayKey = "stripe" | "paystack" | "flutterwave" | "transfer";
@@ -140,10 +140,10 @@ export function PayfxCheckout({
   }
 
   /** Saves the invoice, then opens the service's invoice link in a new tab (one service) and shows the "I've paid" step. */
-  async function startInvoice(body: Record<string, unknown>) {
+  async function startInvoice(body: Record<string, unknown>, openTab = true) {
     setBusy(true);
     // Open the tab now, while we still have the click: browsers block pop-ups opened after a wait.
-    const tab = selected.length === 1 ? window.open("about:blank", "_blank") : null;
+    const tab = openTab && selected.length === 1 ? window.open("about:blank", "_blank") : null;
     try {
       const res = await fetch("/api/payfx/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
@@ -221,7 +221,37 @@ export function PayfxCheckout({
         </div>
   );
 
-  const formBlock = invoiceOrder ? (
+  // One service paid on a ready-made payment link: no questions, the button goes straight to the payment page.
+  const direct = invoiceMode && single && /^https:\/\/buy\.stripe\.com\//.test(items[0].payUrl ?? "") ? items[0] : null;
+  const directBlock = direct?.payUrl ? (
+    <div className="card space-y-4 p-5 sm:p-6">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-slate-500">Total</span>
+        <strong className="text-2xl tabular-nums">{money(price(direct))}</strong>
+      </div>
+      <a href={direct.payUrl} target="_blank" rel="noopener noreferrer" className="btn btn-dark btn-lg w-full" style={theme ? { backgroundColor: theme.primary, color: theme.ink } : undefined}>
+        <Lock className="h-4 w-4" /> Pay for {direct.payLabel}
+      </a>
+      <p className="text-xs text-slate-500">Opens a secure Stripe payment page. Pay by card there; you get your receipt by email once we confirm it.</p>
+      <details className="border-t border-slate-100 pt-3 dark:border-white/10" open={Boolean(invoiceOrder)}>
+        <summary className="cursor-pointer text-sm font-medium" style={theme ? { color: theme.primary } : undefined}>Already paid? Let us know</summary>
+        {invoiceOrder ? (
+          <div className="mt-3"><InvoicePayPanel orderRef={invoiceOrder.ref} invoiceNumber={invoiceOrder.invoiceNumber} email={invoiceOrder.email} opened={false} lines={[]} theme={theme ? { primary: theme.primary, ink: theme.ink, soft: theme.soft } : null} step2Only /></div>
+        ) : (
+          <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const n = String(f.get("name") ?? ""), m = String(f.get("email") ?? "");
+            if (!n.trim() || !/^\S+@\S+\.\S+$/.test(m)) { setError("Enter your name and the email you paid with."); return; }
+            setError(null); startInvoice({ name: n, email: m, phone: "", company: "", gateway: "invoice_link", currency, items: selected }, false); }} className="mt-3 space-y-3" noValidate>
+            <input name="name" className="input" placeholder="Full name" autoComplete="name" aria-label="Full name" />
+            <input name="email" type="email" className="input" placeholder="Email you paid with" autoComplete="email" aria-label="Email" />
+            {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+            <button type="submit" disabled={busy} className="btn btn-outline btn-lg w-full">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Continue"}</button>
+          </form>
+        )}
+      </details>
+    </div>
+  ) : null;
+
+  const formBlock = directBlock ? directBlock : invoiceOrder ? (
     <div className="card space-y-4 p-5 sm:p-6">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="font-semibold">Pay {money(total)}</h2>

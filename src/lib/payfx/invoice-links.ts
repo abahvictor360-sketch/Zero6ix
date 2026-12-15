@@ -14,6 +14,8 @@ export interface InvoiceLink {
   url: string;
   /** What the Stripe invoice charges, in US dollars. Empty: the site price. */
   amountUsd?: number;
+  /** Button wording on a single-service page: "Pay for <label>". Empty: the service name. */
+  label?: string;
 }
 
 export interface InvoiceLinkSettings {
@@ -30,7 +32,8 @@ export const DEFAULT_INVOICE_LINKS: InvoiceLinkSettings = {
   links: {
     // Hostinger: daily website backup
     "daily-backup": {
-      url: "https://invoice.stripe.com/i/acct_1QF3voAEFxFU9971/live_YWNjdF8xUUYzdm9BRUZ4RlU5OTcxLF9Wb2UweE5tMlZkMDlGRkp6RXZCOWN2NXhyZTNWWTlkLDE4NzkwMTIzMA02006OAU3Tqe?s=em",
+      url: "https://buy.stripe.com/6oUeVcdm3e4hdEn9tzbEA09",
+      label: "hosting daily backup",
     },
     // Sentry: error and uptime monitoring
     monitoring: {
@@ -63,7 +66,7 @@ export async function getInvoiceLinks(): Promise<InvoiceLinkSettings> {
   const links: Record<string, InvoiceLink> = {};
   for (const [id, l] of Object.entries(saved.links ?? {})) {
     const url = cleanInvoiceUrl(l?.url);
-    if (url) links[id] = { url, amountUsd: cleanAmount(l?.amountUsd) };
+    if (url) links[id] = { url, amountUsd: cleanAmount(l?.amountUsd), label: typeof l?.label === "string" ? l.label.slice(0, 60) : DEFAULT_INVOICE_LINKS.links[id]?.label };
   }
   return { enabled: typeof saved.enabled === "boolean" ? saved.enabled : DEFAULT_INVOICE_LINKS.enabled, links };
 }

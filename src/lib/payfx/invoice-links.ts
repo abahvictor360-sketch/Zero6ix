@@ -37,7 +37,8 @@ export const DEFAULT_INVOICE_LINKS: InvoiceLinkSettings = {
     },
     // Sentry: error and uptime monitoring
     monitoring: {
-      url: "https://invoice.stripe.com/i/acct_1QF3voAEFxFU9971/live_YWNjdF8xUUYzdm9BRUZ4RlU5OTcxLF9Wb2Uzc0x0MUh1NERGWmJVcm5USUFVVjhQT1RzSFpLLDE4NzkwMTM3Mg0200dbLACSuB?s=em",
+      url: "https://buy.stripe.com/5kQ4gy95N0dr43NdJPbEA08",
+      label: "Sentry error and uptime monitoring",
     },
   },
 };

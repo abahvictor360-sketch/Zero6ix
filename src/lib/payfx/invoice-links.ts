@@ -33,11 +33,13 @@ export const DEFAULT_INVOICE_LINKS: InvoiceLinkSettings = {
     // Hostinger: daily website backup
     "daily-backup": {
       url: "https://buy.stripe.com/6oUeVcdm3e4hdEn9tzbEA09",
+      amountUsd: 95,
       label: "hosting daily backup",
     },
     // Sentry: error and uptime monitoring
     monitoring: {
       url: "https://buy.stripe.com/5kQ4gy95N0dr43NdJPbEA08",
+      amountUsd: 85,
       label: "Sentry error and uptime monitoring",
     },
   },
